@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowRight, Mic } from "lucide-react";
 import { control, getJSON, ladderPath, useLive, type Brick, type State } from "../live";
-import { Card, Empty, PageHead, Spark, SplitBar, fmt, NM, ago, energyText } from "../ui";
+import { Card, Empty, PageHead, Spark, SplitBar, fmt, NM, ago, energyText, tempText } from "../ui";
 import { ArmSketch, DecisionPath, FaceTiles, ScoreAxis, effortColor, effortShares, media } from "../components/decision";
 import { ask, type Reply } from "../ask";
 import { toast } from "../toast";
@@ -212,7 +212,7 @@ function ProcessorsCard({ s, hist, meta }: { s: State | null; hist: { d: Record<
                 <div style={{ flex: 1, minWidth: 0 }}><SplitBar d={x} color={d.c} /></div>
                 <span className="mono" style={{ width: 40, textAlign: "right" }} title="total busy share">{x?.busy !== null && x?.busy !== undefined ? `${Math.round(x.busy * 100)}%` : "—"}</span>
               </div>
-              <div className="faint mono" style={{ fontSize: 10, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{x?.temp_c !== null && x?.temp_c !== undefined ? `${x.temp_c.toFixed(0)} °C${x.temp_src && x.temp_src !== "sensor" ? ` ${x.temp_src}` : ""}` : `temp ${NM}`}{x?.busy_src === "ours" ? " · our inference share" : x?.busy === null ? ` · ${x?.busy_why || NM}` : ""}</div>
+              <div className="faint mono" style={{ fontSize: 10, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}><span title={tempText(x).label}>{x?.temp_c !== null && x?.temp_c !== undefined ? [tempText(x).now, tempText(x).max, tempText(x).label].filter(Boolean).join(" · ") : `temp ${NM}`}</span>{x?.busy_src === "ours" ? " · our inference share" : x?.busy === null ? ` · ${x?.busy_why || NM}` : ""}</div>
             </div>
             <Spark values={sp} color={d.c} height={30} band={[0, 0.05]} />
           </div>

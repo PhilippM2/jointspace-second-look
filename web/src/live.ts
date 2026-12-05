@@ -15,7 +15,7 @@ export type Brick = {
   faces_required?: number | null; scenario?: string | null; looks: Look[]; defect_face?: string | null;
 };
 export type Rate = { k: number; n: number; p: number | null; lo: number; hi: number };
-export type Device = { busy: number | null; busy_src: string; busy_why: string; busy_how?: string; ours?: number | null; other?: number | null; temp_c?: number | null; temp_why?: string; temp_src?: string };
+export type Device = { busy: number | null; busy_src: string; busy_why: string; busy_how?: string; ours?: number | null; other?: number | null; temp_c?: number | null; temp_why?: string; temp_src?: string; temp_label?: string; temp_max_60s?: number | null };
 export type Alert = { level: string; message: string; t: number; kind: string | null; brick?: number | null; id?: string };
 export type CamStat = { fps: number | null; received: number; dropped: number | null; age: { n: number; median_ms: number; p99_ms: number; max_ms: number } | null };
 export type LoopHealth = {

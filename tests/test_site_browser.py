@@ -80,3 +80,19 @@ def test_no_reason_banner_before_the_first_start(site):
     app.state.dash.operator = {"state": "idle", "message": "waiting for Start"}
     page = see(f"{url}/command")
     assert "waiting for Start" not in page["text"]
+
+
+def test_every_page_shows_the_same_labelled_cpu_temperature(site):
+    app, url = site
+    st = app.state.dash
+    dev = {"busy": 0.1, "busy_src": "system", "busy_why": "", "ours": 0.0, "other": 0.1, "temp_c": 49.0,
+           "temp_why": "", "temp_src": "sensor", "temp_label": "CPU package (coretemp Package id 0)",
+           "temp_max_60s": 96.0}
+    st.sampler.sample = lambda: {"CPU": dev, "GPU": {**dev, "temp_label": "CPU package (shared with iGPU)",
+                                                    "temp_src": "CPU package (shared with iGPU)"},
+                                 "NPU": {**dev, "temp_c": None, "temp_label": "", "temp_max_60s": None},
+                                 "gpu_driver": "xe", "window_s": 5.0}
+    time.sleep(1.5)                                               # the device loop publishes once a second
+    cc, pr = see(f"{url}/command", 3500)["text"], see(f"{url}/processors", 3500)["text"]
+    for page in (cc, pr):
+        assert "49 °C" in page and "max 96 °C in 60 s" in page and "CPU package (coretemp Package id 0)" in page

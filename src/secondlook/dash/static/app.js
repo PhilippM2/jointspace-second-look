@@ -187,7 +187,7 @@ function renderDevices() {
     const busy = e.busy != null ? `${Math.round(e.busy * 100)}%` : null;
     const tip = [e.busy_src === "system" ? `busy: system counter${e.busy_how ? ` (${e.busy_how})` : ""}` : e.busy_src === "ours"
       ? `busy: our inference only (${e.busy_why || "no readable counter"})` : `busy: ${e.busy_why || "first sample pending"}`,
-      e.temp_c != null ? `temperature: ${e.temp_src && e.temp_src !== "sensor" ? e.temp_src : "hwmon sensor"}` : `temperature: ${e.temp_why || "no sensor"}`].join(" · ");
+      e.temp_c != null ? `temperature: ${e.temp_label || "hwmon sensor"}${e.temp_max_60s != null && Math.round(e.temp_max_60s) > Math.round(e.temp_c) ? `, max ${Math.round(e.temp_max_60s)}°C in 60 s` : ""}` : `temperature: ${e.temp_why || "no sensor"}`].join(" · ");
     if (busy == null && e.temp_c == null) {
       return `<span class="d" title="${esc(tip)}">${name}</span><span class="nm span2" title="${esc(tip)}">${e.busy_src === "pending" ? "…" : NM}</span>`;
     }

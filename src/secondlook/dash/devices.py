@@ -2,7 +2,10 @@
 
 System counters are used where a normal user can read them (no sudo, ever):
   CPU busy      /proc/stat
-  CPU temp      hwmon coretemp (Intel) or k10temp/zenpower (AMD)
+  CPU temp      the package sensor: hwmon coretemp "Package id N" (Intel) or k10temp/zenpower Tctl/Tdie (AMD),
+                found by name and label (not by hwmon number, which can change after resume) and checked
+                again on every sample. Every page shows this one value, labelled (temp_label), with the
+                highest reading of the last 60 s (temp_max_60s) so a short spike is not mistaken for a mismatch.
   iGPU busy     amdgpu gpu_busy_percent (AMD). Intel xe: 1 - idle (RC6) residency of the render/compute GT
                 (tile*/gt*/gtidle/idle_residency_ms); Intel i915: the same from gt/gt*/rc6_residency_ms.
                 Both are world-readable. Only without them is the perf PMU (root) the remaining source.
@@ -49,6 +52,29 @@ def _hwmon(sys_root: Path, names: tuple[str, ...]) -> Optional[Path]:
     return None
 
 
+PACKAGE_LABELS = ("Package id", "Tctl", "Tdie")
+
+
+def _cpu_package(sys_root: Path) -> tuple[Optional[Path], str]:
+    """(temperature input, label) of the CPU package sensor, e.g. (hwmon10/temp1_input, "coretemp Package id 0").
+    A labelled package input wins over temp1 (the first input is the package on coretemp, not on every chip)."""
+    base = sys_root / "class" / "hwmon"
+    if not base.is_dir():
+        return None, ""
+    for h in sorted(base.iterdir()):
+        name = _read(h / "name")
+        if name not in CPU_HWMON:
+            continue
+        for lab in sorted(h.glob("temp*_label")):
+            text = _read(lab) or ""
+            inp = h / lab.name.replace("_label", "_input")
+            if text.startswith(PACKAGE_LABELS) and inp.exists():
+                return inp, f"{name} {text}"
+        if (h / "temp1_input").exists():
+            return h / "temp1_input", f"{name} temp1"
+    return None, ""
+
+
 def _temp_c(p: Optional[Path]) -> Optional[float]:
     v = _read(p) if p else None
     try:
@@ -66,7 +92,8 @@ class DeviceSampler:
         self.used: set[str] = set()                       # devices our views run on (this run)
         self._cpu_prev: Optional[tuple[int, int]] = None
         self._npu_prev: Optional[tuple[float, int]] = None
-        self.cpu_temp = _hwmon(self.sys, CPU_HWMON)
+        self.cpu_temp, self.cpu_temp_label = _cpu_package(self.sys)
+        self.temp_hist: dict[str, deque] = {"CPU": deque(), "GPU": deque(), "NPU": deque()}
         self.gpu_busy, self.gpu_temp, self.gpu_driver = self._find_igpu()
         self.gpu_idle = self._find_gpu_idle()              # Intel: idle-residency counters (ms), render GT
         self._gpu_prev: Optional[tuple[float, list[int]]] = None
@@ -213,13 +240,39 @@ class DeviceSampler:
                 "temp_c": temp, "temp_why": "" if temp is not None else temp_why,
                 "temp_src": "sensor" if temp is not None else ""}
 
+    def _cpu_temp_now(self) -> Optional[float]:
+        """The package sensor, re-checked: if its hwmon entry no longer has the same name and label (renumbered
+        after resume, driver reload), find it again rather than read whatever now sits at that path."""
+        p = self.cpu_temp
+        if p is not None:
+            name, lab = (self.cpu_temp_label.split(" ", 1) + [""])[:2]
+            here = _read(p.parent / "name")
+            lab_file = p.parent / p.name.replace("_input", "_label")
+            ok = here == name and (lab == "temp1" or _read(lab_file) == lab)
+            if not ok:
+                p = None
+        if p is None:
+            self.cpu_temp, self.cpu_temp_label = _cpu_package(self.sys)
+            p = self.cpu_temp
+        return _temp_c(p)
+
+    def _with_max(self, dev: str, entry: dict, now: float) -> None:
+        """temp_max_60s: the highest reading of the last 60 s (None when there is no reading)."""
+        h = self.temp_hist[dev]
+        if entry.get("temp_c") is not None:
+            h.append((now, entry["temp_c"]))
+        while h and h[0][0] < now - 60.0:
+            h.popleft()
+        entry["temp_max_60s"] = max((v for _, v in h), default=None)
+
     def sample(self) -> dict:
         now = self.clock()
         with self.lock:
             cpu = self._cpu_busy()
             self._ours_cpu_now = self._ours_cpu(now)
             out = {"CPU": self._entry("CPU", cpu, "system" if cpu is not None else "pending",
-                                      _temp_c(self.cpu_temp), "no CPU sensor readable", "", now)}
+                                      self._cpu_temp_now(), "no CPU sensor readable", "", now)}
+            out["CPU"]["temp_label"] = f"CPU package ({self.cpu_temp_label})" if out["CPU"]["temp_c"] is not None else ""
             if self.gpu_busy is not None:
                 g = _read(self.gpu_busy)
                 gb = round(int(g) / 100.0, 3) if g and g.isdigit() else None
@@ -239,13 +292,20 @@ class DeviceSampler:
                                          why, now)
             if self.gpu_driver in ("i915", "xe") and out["GPU"]["temp_c"] is None and out["CPU"]["temp_c"] is not None:
                 # one die: the iGPU sits in the CPU package and has no sensor of its own
-                out["GPU"].update(temp_c=out["CPU"]["temp_c"], temp_src=SHARED_TEMP, temp_why="")
+                out["GPU"].update(temp_c=out["CPU"]["temp_c"], temp_src=SHARED_TEMP, temp_why="",
+                                  temp_label=SHARED_TEMP)
             n = self._npu_share(now)
             if self.npu_busy is not None:
                 out["NPU"] = self._entry("NPU", n, "system" if n is not None else "pending", None,
                                          "no NPU sensor", "", now)
             else:
                 out["NPU"] = self._entry("NPU", None, "", None, "no NPU sensor", "no NPU counter (no NPU or no intel_vpu)", now)
+            for dev in ("CPU", "GPU", "NPU"):
+                e = out[dev]
+                if not e.get("temp_label"):
+                    e["temp_label"] = ("iGPU sensor (hwmon amdgpu)" if dev == "GPU" and e.get("temp_c") is not None
+                                       else "")
+                self._with_max(dev, e, now)
             out["gpu_driver"] = self.gpu_driver
             out["window_s"] = self.window_s
             self.last = out

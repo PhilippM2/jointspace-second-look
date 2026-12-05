@@ -38,7 +38,8 @@ def test_system_counters_amd_igpu_and_npu(tmp_path):
     t[0] = 1.0
     d = ds.sample()
     cpu = {k: v for k, v in d["CPU"].items() if k not in ("ours", "other")}
-    assert cpu == {"busy": 0.75, "busy_src": "system", "busy_why": "", "temp_c": 61.2, "temp_why": "", "temp_src": "sensor"}
+    assert cpu == {"busy": 0.75, "busy_src": "system", "busy_why": "", "temp_c": 61.2, "temp_why": "", "temp_src": "sensor",
+                   "temp_label": "CPU package (k10temp temp1)", "temp_max_60s": 61.2}
     assert 0 <= d["CPU"]["ours"] <= 0.75 and d["CPU"]["other"] == round(0.75 - d["CPU"]["ours"], 3)
     assert d["GPU"]["ours"] == 0.0 and d["GPU"]["other"] == 0.37          # nothing of ours on the iGPU: all other programs
     assert d["GPU"]["busy"] == 0.37 and d["GPU"]["busy_src"] == "system" and d["GPU"]["temp_c"] == 48.0
@@ -167,3 +168,65 @@ def test_amd_igpu_keeps_its_own_sensor(tmp_path):
     s, stat = fake_sys(tmp_path, igpu="amdgpu")
     g = DeviceSampler(s, stat).sample()["GPU"]
     assert g["temp_c"] == 48.0 and g["temp_src"] == "sensor"
+
+
+# ---- CPU temperature: one package sensor, found by label, re-checked every sample, with the 60 s maximum
+
+def _coretemp(sys_root, idx, pkg_mdeg, core_mdeg=40000):
+    h = sys_root / "class" / "hwmon" / f"hwmon{idx}"
+    h.mkdir(parents=True)
+    (h / "name").write_text("coretemp\n")
+    (h / "temp1_label").write_text("Core 0\n")                  # not the package, although it is temp1
+    (h / "temp1_input").write_text(f"{core_mdeg}\n")
+    (h / "temp2_label").write_text("Package id 0\n")
+    (h / "temp2_input").write_text(f"{pkg_mdeg}\n")
+    return h
+
+
+def _stat(tmp_path):
+    st = tmp_path / "stat"
+    st.write_text("cpu  100 0 100 800 0 0 0 0 0 0\n")
+    return st
+
+
+def test_cpu_package_found_by_label_and_labelled(tmp_path):
+    s = tmp_path / "sys"
+    _coretemp(s, 4, 49000)
+    c = DeviceSampler(s, _stat(tmp_path)).sample()["CPU"]
+    assert c["temp_c"] == 49.0 and c["temp_label"] == "CPU package (coretemp Package id 0)"
+
+
+def test_renumbered_hwmon_is_found_again_not_read_blindly(tmp_path):
+    """After resume the coretemp entry can move (hwmon4 -> hwmon7) and another device take its number:
+    the sampler must not report that device's reading as the CPU package."""
+    s = tmp_path / "sys"
+    h = _coretemp(s, 4, 49000)
+    ds = DeviceSampler(s, _stat(tmp_path))
+    assert ds.sample()["CPU"]["temp_c"] == 49.0
+    import shutil
+    shutil.rmtree(h)
+    other = s / "class" / "hwmon" / "hwmon4"                      # a different device now sits at hwmon4
+    other.mkdir()
+    (other / "name").write_text("nvme\n")
+    (other / "temp2_input").write_text("96000\n")
+    (other / "temp2_label").write_text("Sensor 1\n")
+    _coretemp(s, 7, 51000)
+    c = ds.sample()["CPU"]
+    assert c["temp_c"] == 51.0 and "Package id 0" in c["temp_label"]
+
+
+def test_temp_max_over_the_last_60_s(tmp_path):
+    s = tmp_path / "sys"
+    h = _coretemp(s, 4, 49000)
+    t = [0.0]
+    ds = DeviceSampler(s, _stat(tmp_path), clock=lambda: t[0])
+    ds.sample()
+    t[0] = 10.0
+    (h / "temp2_input").write_text("96000\n")                     # a short spike
+    assert ds.sample()["CPU"]["temp_max_60s"] == 96.0
+    t[0] = 40.0
+    (h / "temp2_input").write_text("50000\n")
+    c = ds.sample()["CPU"]
+    assert c["temp_c"] == 50.0 and c["temp_max_60s"] == 96.0      # now 50, but 96 within the last minute
+    t[0] = 75.0
+    assert ds.sample()["CPU"]["temp_max_60s"] == 50.0              # the spike is older than 60 s

@@ -9,6 +9,13 @@ export function netShown(net: number | null | undefined, noise: number | null | 
   if (net < 0 || (noise !== null && noise !== undefined && net < noise)) return { v: null, below: true };
   return { v: net, below: false };
 }
+/** One temperature text for every page: the same sensor reading, its label, and the 60 s maximum. */
+export function tempText(d: any): { now: string; max: string; label: string } {
+  if (d?.temp_c === null || d?.temp_c === undefined) return { now: NM, max: "", label: d?.temp_why || "" };
+  const m = d.temp_max_60s;
+  return { now: `${Math.round(d.temp_c)} °C`, max: m !== null && m !== undefined && Math.round(m) > Math.round(d.temp_c) ? `max ${Math.round(m)} °C in 60 s` : "",
+           label: d.temp_label || "" };
+}
 /** Energy KPI text from kpis.energy: total, and net or "below idle noise". */
 export function energyText(e: any): { total: string | null; net: string } {
   const total = e?.median_gross_j !== null && e?.median_gross_j !== undefined ? `${e.median_gross_j.toFixed(0)} J` : null;

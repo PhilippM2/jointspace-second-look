@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { getJSON, useLive, type Brick, type State } from "../live";
-import { Card, Empty, PageHead, NM, SplitBar, energyText, BELOW_NOISE } from "../ui";
+import { Card, Empty, PageHead, NM, SplitBar, energyText, BELOW_NOISE, tempText } from "../ui";
 import { DEVS, runsOn } from "./CommandCenter";
 import { stageLabel } from "../components/decision";
 
@@ -35,12 +35,12 @@ function DevCard({ d, s, meta, bench }: { d: { k: string; l: string; c: string }
     { l: "Control period", v: loop?.median_ms ? `${loop.median_ms.toFixed(1)} ms` : "—" },
     { l: "p99", v: loop?.p99_ms ? `${loop.p99_ms.toFixed(1)} ms` : "—" },
     { l: lats.length ? "Inference median" : "Inference", v: lats.length ? `${median(lats)!.toFixed(0)} ms` : "—" },
-    { l: "Temperature", v: x?.temp_c !== null && x?.temp_c !== undefined ? `${x.temp_c.toFixed(0)} °C` : NM },
+    { l: tempText(x).label ? `Temperature · ${tempText(x).label}` : "Temperature", v: tempText(x).now + (tempText(x).max ? ` (${tempText(x).max})` : "") },
   ] : [
     { l: "Median latency", v: lats.length ? `${median(lats)!.toFixed(0)} ms` : "—" },
     { l: "p99", v: lats.length ? `${pq(lats, 0.99)!.toFixed(0)} ms` : "—" },
     { l: "Energy / inference", v: e ? `${(e.energy_j * 1000).toFixed(0)} mJ` : NM },
-    { l: x?.temp_src && x.temp_src !== "sensor" ? `Temperature · ${x.temp_src}` : "Temperature", v: x?.temp_c !== null && x?.temp_c !== undefined ? `${x.temp_c.toFixed(0)} °C` : NM },
+    { l: tempText(x).label ? `Temperature · ${tempText(x).label}` : "Temperature", v: tempText(x).now + (tempText(x).max ? ` (${tempText(x).max})` : "") },
   ];
   return (
     <section className="card">
