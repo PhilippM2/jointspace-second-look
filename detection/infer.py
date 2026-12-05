@@ -142,6 +142,9 @@ def main() -> None:
             print(res.to_json(), flush=True)
             return
         res = None
+        if not args.no_window:
+            cv2.namedWindow("anomaly detection", cv2.WINDOW_NORMAL)
+            cv2.setWindowProperty("anomaly detection", cv2.WND_PROP_TOPMOST, 1)
         while True:
             frames, skew = grab_set(cams)
             if args.continuous:

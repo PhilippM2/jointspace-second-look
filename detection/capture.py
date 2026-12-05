@@ -96,6 +96,7 @@ def main() -> None:
     counts = count_images(cfg, names)
     win = "capture"
     cv2.namedWindow(win, cv2.WINDOW_NORMAL)
+    cv2.setWindowProperty(win, cv2.WND_PROP_TOPMOST, 1)  # don't hide behind the IDE
     try:
         while True:
             frames, skew = grab_set(cams)
