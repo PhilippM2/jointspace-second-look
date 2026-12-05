@@ -89,6 +89,6 @@ def test_instruction_refused_with_the_reason_when_the_policy_takes_no_text():
 def test_mock_run_reports_why_the_instruction_box_is_off(tmp_path):
     from secondlook.core.config import load_config
     from secondlook.core.runner import RunOptions, Session
-    cfg = load_config("config/cell.yaml")
+    cfg = load_config("tests/fixtures/cell.yaml")
     with Session(cfg, RunOptions(arm="mock", publish=False, db=str(tmp_path / "p.db"), control=False)) as s:
         assert s.op.handle("status")["instruction"] == {"enabled": False, "why": "no policy loaded: mock arm"}

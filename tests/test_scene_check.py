@@ -87,7 +87,7 @@ def test_old_reference_without_calibration_checks_movement_only(tmp_path):
                                              ("frozen", "scene_frozen", "Camera frozen"),
                                              ("bowl", "scene_bowl", "Bowl moved")])
 def test_mock_run_pauses_with_its_own_message_and_fix(tmp_path, fault, kind, head):
-    cfg = load_config("config/cell.yaml")
+    cfg = load_config("tests/fixtures/cell.yaml")
     cfg.logging.db, cfg.logging.media_dir = str(tmp_path / "s.db"), str(tmp_path / "m")
     cfg.mock.scene_fault, cfg.mock.scene_fault_after = fault, 2
     sink = ListSink()

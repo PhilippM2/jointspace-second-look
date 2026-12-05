@@ -14,7 +14,7 @@ from secondlook.core.runner import RunOptions, run
 @pytest.fixture
 def cell(tmp_path):
     p = tmp_path / "cell.yaml"
-    shutil.copy("config/cell.yaml", p)
+    shutil.copy("tests/fixtures/cell.yaml", p)
     return p
 
 
@@ -122,4 +122,4 @@ def test_shown_level_never_above_highest_passed_plus_one():
 
 
 def test_shipped_cell_yaml_is_at_l0():
-    assert ladder.detect(load_config("config/cell.yaml")) == "L0"
+    assert ladder.detect(load_config("tests/fixtures/cell.yaml")) == "L0"

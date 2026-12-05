@@ -24,7 +24,7 @@ def cal(tmp_path):
 
 
 def test_real_driver_builds_and_refuses_a_missing_port(cal, tmp_path):
-    cfg = load_config("config/cell.yaml")
+    cfg = load_config("tests/fixtures/cell.yaml")
     cfg.arm.calibration = str(cal)
     cfg.arm.serial_port = str(tmp_path / "no-such-tty")
     robot, cid = connect_robot(cfg, "real")

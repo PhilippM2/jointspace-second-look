@@ -15,7 +15,7 @@ from secondlook.eval import startup
 
 def _sorted_run(tmp_path):
     db = str(tmp_path / "b.db")
-    cfg = load_config("config/cell.yaml")
+    cfg = load_config("tests/fixtures/cell.yaml")
     cfg.camera_check.enabled = False
     eval_sort(cfg, "config/trial_plan.clutter.csv", RunOptions(arm="mock", publish=False, db=db, quiet=True))
     return cfg, db

@@ -65,7 +65,7 @@ def test_stop_reaches_a_moving_arm_within_100ms(tmp_path):
 
 
 def _interactive(tmp_path, bricks=0):
-    cfg = load_config("config/cell.yaml")
+    cfg = load_config("tests/fixtures/cell.yaml")
     cfg.transport.control, cfg.transport.events = ADDR, "tcp://127.0.0.1:55958"
     cfg.mock.time_scale = 0.03                                    # a mock brick takes ~0.3 s
     recs = []
@@ -130,7 +130,7 @@ def test_sort_one_pressed_during_startup_is_kept(tmp_path):
     z.mkdir(parents=True)
     (z / "name").write_text("package-0\n")
     (z / "energy_uj").write_text("1000\n")
-    cfg = load_config("config/cell.yaml")
+    cfg = load_config("tests/fixtures/cell.yaml")
     A = "tcp://127.0.0.1:55977"                                    # own port: earlier loops still listen
     cfg.transport.control, cfg.transport.events = A, "tcp://127.0.0.1:55978"
     cfg.mock.time_scale = 0.03

@@ -63,8 +63,10 @@ def capture(read: Callable[[], "cv2.Mat"], data_root: str | Path, view: str, spl
             brick_id: Optional[str] = None, face: Optional[str] = None, roi: Optional[list[int]] = None,
             source: str = "", controls: Optional[dict] = None, notes: Optional[str] = None,
             on_frame: Optional[Callable[[int, Path], None]] = None,
-            pose_for: Optional[Callable[[int], Optional[str]]] = None) -> Session:
-    """pose_for(i) may move the arm before frame i and return a pose tag (e.g. "w+8") for its name."""
+            pose_for: Optional[Callable[[int], Optional[str]]] = None,
+            wait: Optional[Callable[[float, int], None]] = None) -> Session:
+    """pose_for(i) may move the arm before frame i and return a pose tag (e.g. "w+8") for its name.
+    wait(seconds, next_index) replaces the sleep between frames (the CLI counts down: "turn the brick now")."""
     if split not in SPLITS:
         raise ValueError(f"split must be one of {SPLITS}, got {split!r}")
     if label not in LABELS:
@@ -92,11 +94,26 @@ def capture(read: Callable[[], "cv2.Mat"], data_root: str | Path, view: str, spl
             on_frame(i, p)
         rest = interval_s - (time.monotonic() - t)
         if rest > 0 and i < n - 1:
-            time.sleep(rest)
+            (wait or (lambda s, k: time.sleep(s)))(rest, i + 1)
     mp = manifest_path(root, view)
     with mp.open("a") as f:
         f.write(json.dumps(asdict(sess)) + "\n")
     return sess
+
+
+TURN_COUNTDOWN_S = 1.0            # --interval at or above this: the CLI counts down while the brick is turned
+
+
+def countdown(seconds: float, next_index: int, total: int, out: Callable[[str], None],
+              sleep: Callable[[float], None] = time.sleep, tick: float = 0.5) -> None:
+    """Between frames: "turn the brick now" with the seconds left, then "hold still" just before the frame."""
+    left = seconds
+    while left > 1e-6:
+        out(f"\r  >> TURN THE BRICK NOW: frame {next_index + 1}/{total} in {left:3.1f} s   ")
+        d = min(tick, left)
+        sleep(d)
+        left -= d
+    out(f"\r  >> hold still: frame {next_index + 1}/{total}               ")
 
 
 def summary(data_root: str | Path, view: str) -> dict[str, dict[str, int]]:

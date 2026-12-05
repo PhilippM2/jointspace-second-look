@@ -9,7 +9,7 @@ from secondlook.core.config import load_config
 from secondlook.core.control import COMMANDS, Operator, request
 from secondlook.core.events import ListSink
 from secondlook.core.runner import RunOptions, run
-from tests.cell_l2 import CELL  # config/cell.yaml at ladder level L2 (the shipped file starts at L0)
+from tests.cell_l2 import CELL  # tests/fixtures/cell.yaml at ladder level L2 (the shipped file starts at L0)
 
 ADDR = "tcp://127.0.0.1:55967"
 

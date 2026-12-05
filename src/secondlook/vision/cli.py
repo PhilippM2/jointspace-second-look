@@ -174,7 +174,7 @@ def cmd_lock(a: argparse.Namespace) -> int:
         res = camctl.lock(dev, wanted)
         for k, v in res.applied.items():
             got = res.verified.get(k)
-            print(f"  {'ok ' if got == v else 'BAD'} {k} = {v}   (read back {got})")
+            print(f"  {'BAD' if k in res.mismatched else 'ok '} {k} = {v}   (read back {got})")
         for m in res.missing:
             print(f"  --  {m}: this camera has no such control (skipped)")
         ok, controls = res.ok, res.applied
@@ -200,7 +200,8 @@ def cmd_lock(a: argparse.Namespace) -> int:
         for n in out.notes:
             print(f"  note: {n}")
         got = camctl.get_controls(dev, list(out.controls))
-        bad = {k: (v, got.get(k)) for k, v in out.controls.items() if got.get(k) != v}
+        ctrls = camctl.list_controls(dev)
+        bad = {k: (v, got.get(k)) for k, v in out.controls.items() if not camctl.matches(ctrls.get(k), v, got.get(k))}
         if bad:
             print(f"  read-back mismatch: {bad}")
         ok, controls = out.ok and not bad, out.controls
@@ -263,10 +264,12 @@ def add_capture(sub: argparse._SubParsersAction) -> None:
     p.add_argument("--split", required=True, choices=["train", "val", "test"])
     p.add_argument("--label", required=True, choices=["good", "defect", "empty"])
     p.add_argument("-n", "--count", type=int, default=30)
-    p.add_argument("--interval", type=float, default=0.2, help="seconds between frames (turn the brick meanwhile)")
+    p.add_argument("--interval", type=float, default=0.2,
+                   help="seconds between frames; >= 1 s counts down 'turn the brick now' between frames")
     p.add_argument("--session", help="session ID (default: timestamp). One session = one split, always")
     p.add_argument("--brick-id")
-    p.add_argument("--face", choices=["studs", "front", "back", "jawL", "jawR", "bottom"])
+    p.add_argument("--face", choices=["studs", "front", "back", "jawL", "jawR", "bottom", "side"],
+                   help="side: the station's 90-degree-turned side (flow: station)")
     p.add_argument("--source", help="override the view's frame source")
     p.add_argument("--data", default="data")
     p.add_argument("--notes")
@@ -283,12 +286,15 @@ def add_capture(sub: argparse._SubParsersAction) -> None:
 def run_capture(a: argparse.Namespace, cfg, arm=None):
     """The body of `secondlook capture`. With `arm` (already connected, e.g. by capture-cycle) and a.arm set,
     the wrist poses use that arm and it stays connected; without it, --arm connects and disconnects its own."""
-    from .capture import capture, summary
+    from .capture import TURN_COUNTDOWN_S, capture, countdown, summary
     from .frames import open_source
     spec = tool_source_spec(cfg, a.view, a.source)
     v = cfg.view(a.view)
     wiggle = a.wiggle_deg if a.wiggle_deg is not None else cfg.decision.relook_wiggle_deg
     pose_for, own_arm = None, arm is None
+    if a.arm and v is not None and v.when == "before_pick":
+        raise SystemExit(f"capture: --arm drives the wrist for a held view; views[{a.view}] is {v.when} "
+                         "(the brick lies on the station, the arm stays parked): leave --arm out")
     if v is not None and v.when == "held" and a.label == "good" and a.split in ("train", "val") and not a.arm:
         print(f"GUIDANCE: re-looks roll the wrist by +/-{wiggle:g} deg before looking again. Good-brick "
               f"{a.split} captures must include those poses, or a re-look of a good face may score unsure. "
@@ -308,13 +314,20 @@ def run_capture(a: argparse.Namespace, cfg, arm=None):
             arm.move_to(q, f"capture pose {d:+g}", settle_s=0.4)
             return "base" if d == 0 else f"w{d:+g}"
         print(f"capturing at wrist poses {', '.join(f'{d:+g} deg' for d in poses)} (cycled)")
+    wait = None
+    if a.interval >= TURN_COUNTDOWN_S and a.count > 1:
+        print(f"{a.count} frames, {a.interval:g} s apart: turn the brick on the station when told, then hold still")
+
+        def wait(seconds: float, k: int) -> None:
+            countdown(seconds, k, a.count, lambda s: print(s, end="", flush=True))
+            print()
     src = open_source(spec, cfg)
     try:
         sess = capture(src.read_new if hasattr(src, "read_new") else src.read, a.data, a.view, a.split,
                        a.label, a.count, a.interval, a.session, a.brick_id, a.face, v.roi if v else None,
                        spec, _controls_for(cfg, spec), a.notes,
                        on_frame=lambda i, p: print(f"\r{i + 1}/{a.count} {p.name}", end="", flush=True),
-                       pose_for=pose_for)
+                       pose_for=pose_for, wait=wait)
     finally:
         src.close()
         if a.arm and arm is not None:

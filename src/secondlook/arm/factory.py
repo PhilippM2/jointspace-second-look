@@ -37,7 +37,9 @@ def sim_place_brick(base_url: str, joint: str = "block1:joint", pos=(0.28, 0.05,
     return place
 
 
-def connect_robot(cfg: CellConfig, mode: str) -> tuple[Any, str]:
+def connect_robot(cfg: CellConfig, mode: str, read_only: bool = False) -> tuple[Any, str]:
+    """read_only (real arm): connect in the driver's leader role, which reads positions with torque OFF and
+    refuses every action. `waypoints record` uses it so a hand-posed arm is never stiffened."""
     if mode == "sim":
         from physicalai.robot.transport import SharedRobot
         robot = SharedRobot.attach(cfg.arm.sim_robot_name, connect_timeout=10.0)
@@ -50,7 +52,8 @@ def connect_robot(cfg: CellConfig, mode: str) -> tuple[Any, str]:
                                "pip install -e '.[robot]' in the robot env; see docs/DECISIONS.md #1") from e
         if not cfg.arm.calibration:
             raise RuntimeError("arm.calibration is not set in cell.yaml (follower LeRobot calibration JSON)")
-        robot = SO101(port=cfg.arm.serial_port, calibration=cfg.arm.calibration, unit=cfg.arm.unit)
+        robot = SO101(port=cfg.arm.serial_port, calibration=cfg.arm.calibration, unit=cfg.arm.unit,
+                      role="leader" if read_only else "follower")
         return robot, calibration_id(cfg.arm.calibration)
     raise ValueError(f"unknown arm mode {mode!r}")
 
@@ -66,7 +69,7 @@ def build_arm(cfg: CellConfig, mode: str, pick: str, bus: Optional[EventBus], cl
         cfg.pick.policy_export = str(info.root)
     robot, cal_id = connect_robot(cfg, mode)
     wp = Waypoints.load(cfg.arm.waypoints, cal_id, cfg.arm.unit)
-    missing = wp.missing(pick, cfg.bins, cfg.bowls.get("review", "review"))
+    missing = wp.missing(pick, cfg.bins, cfg.bowls.get("review", "review"), cfg.flow, cfg.pick_station.park)
     if cfg.flow == "staged":
         from .waypoints import STAGED
         missing += [n for n in STAGED if n not in wp.poses]
@@ -74,7 +77,7 @@ def build_arm(cfg: CellConfig, mode: str, pick: str, bus: Optional[EventBus], cl
     missing += [f"inspect_{v.name}" for v in held[1:] if f"inspect_{v.name}" not in wp.poses]   # extra held views
     if missing:
         raise RuntimeError(f"waypoints missing in {cfg.arm.waypoints}: {', '.join(missing)} "
-                           "(secondlook waypoints record <name>)")
+                           "(secondlook waypoints teach --arm real)")
     roll = SIM_ROLL_UNITS_PER_DEG if mode == "sim" else real_roll_units_per_degree(cfg.arm.calibration)
     # sim only: stand-in for the operator putting the brick on its spot (both pick modes)
     before = None

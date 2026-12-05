@@ -88,7 +88,7 @@ class PowerSim:
 
 def test_realtime_run_stores_energy_per_brick_and_the_report_shows_the_median(tmp_path):
     z = zone(tmp_path, uj=0)
-    cfg = load_config("config/cell.yaml")
+    cfg = load_config("tests/fixtures/cell.yaml")
     cfg.logging.db, cfg.logging.media_dir = str(tmp_path / "e.db"), str(tmp_path / "m")
     cfg.energy.zone, cfg.energy.baseline_s = str(z), 0.6
     cfg.mock.time_scale = 0.05
@@ -116,7 +116,7 @@ def test_realtime_run_stores_energy_per_brick_and_the_report_shows_the_median(tm
 
 def test_simulated_time_is_not_measured(tmp_path):
     z = zone(tmp_path)
-    cfg = load_config("config/cell.yaml")
+    cfg = load_config("tests/fixtures/cell.yaml")
     cfg.logging.db, cfg.logging.media_dir = str(tmp_path / "s.db"), str(tmp_path / "m")
     cfg.energy.zone = str(z)
     sink = ListSink()

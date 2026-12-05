@@ -181,7 +181,8 @@ def lock_camera(device: str, source_read: Callable[[], np.ndarray], roi: Optiona
                 frames: int = 3) -> LockOutcome:
     """Live lock: `source_read()` returns a fresh BGR frame (from a V4L2Source opened by the caller)."""
     from .frames import crop
-    plan = make_plan(camctl.list_controls(device))
+    ctrls = camctl.list_controls(device)
+    plan = make_plan(ctrls)
 
     def grab() -> np.ndarray:
         imgs = [crop(source_read(), roi) for _ in range(frames)]
@@ -195,9 +196,11 @@ def lock_camera(device: str, source_read: Callable[[], np.ndarray], roi: Optiona
     reference = stats(ref_img)
 
     def set_value(name: str, v: int) -> None:
-        camctl.set_controls(device, {name: v})
+        camctl.set_controls(device, {name: camctl.snap(ctrls.get(name), v)})   # on the control's step
         time.sleep(0.25)                              # let the sensor apply it, then drop stale frames
         for _ in range(2):
             source_read()
 
-    return search(plan, set_value, lambda: stats(grab()), reference, exposure_cap_ms)
+    out = search(plan, set_value, lambda: stats(grab()), reference, exposure_cap_ms)
+    out.controls = {k: camctl.snap(ctrls.get(k), v) for k, v in out.controls.items()}   # what was written
+    return out

@@ -130,7 +130,7 @@ class Session:
                                        else "no policy loaded (pick mode is scripted)")
         self.cell = Cell(self.arm, view_pairs, cfg.decision, self.clock, self.bus,
                          media=self.db.media_sink, frames=self.frames, foreign_score=cfg.scenes.foreign_score,
-                         flow=cfg.flow, bins=cfg.bins)
+                         flow=cfg.flow, bins=cfg.bins, grasp_retries=cfg.pick_station.grasp_retries)
         self.camcheck = self._camera_check(view_pairs)
         Path("runs").mkdir(exist_ok=True)
         Path("runs/robot_loop.pid").write_text(str(__import__("os").getpid()))
@@ -264,6 +264,8 @@ def run(cfg: CellConfig, opts: RunOptions, extra_sinks: Optional[list[Sink]] = N
         status = "finished"
         done = 0
         camera_moved = camera_note_sent = False
+        station = cfg.flow == "station"
+        station_waiting = False                              # station empty: alert once, then look again quietly
 
         def limit_reached() -> bool:
             if s.world is not None and s.world.done and s.world.idx + 1 >= len(s.world.bricks):
@@ -338,7 +340,7 @@ def run(cfg: CellConfig, opts: RunOptions, extra_sinks: Optional[list[Sink]] = N
                             break
                         op.set("idle", f"brick limit reached ({done})")
                         continue
-                    if s.camcheck is not None:              # camera-moved check, arm home, views empty
+                    if s.camcheck is not None and not station_waiting:   # camera-moved check, arm home, views empty
                         s.apply_mock_camera_shift(done)
                         bad, unmeasured = camera_check(s, op.brick)
                         if bad:
@@ -367,7 +369,24 @@ def run(cfg: CellConfig, opts: RunOptions, extra_sinks: Optional[list[Sink]] = N
                     nb = getattr(arm, "next_brick", None)
                     if nb:                                    # sim: the stand-in sets up the next brick first
                         nb()
-                    if cfg.scenes.until_top_empty:
+                    if station:                               # the brick lies on the station, the arm is parked
+                        if not station_waiting:
+                            _safe(lambda: arm.park())         # out of the camera's view before it looks
+                        empty = s.cell.station_empty(op.brick + 1 if not station_waiting else 0)
+                        if empty:
+                            if not station_waiting:
+                                s.bus.emit("alert", op.brick, level="info", kind="station_empty", message=empty)
+                                station_waiting = True
+                            if not opts.interactive:
+                                break
+                            op.reason = "Station empty: waiting for a brick"
+                            time.sleep(cfg.pick_station.empty_poll_s)   # stays running: Stop still works
+                            continue
+                        if station_waiting:
+                            station_waiting = False
+                            s.bus.emit("alert", op.brick, level="info", kind="station_ok",
+                                       message="brick on the station")
+                    elif cfg.scenes.until_top_empty:
                         empty = s.cell.top_empty()
                         if empty:                             # several bricks: the auto cycle ends here
                             s.bus.emit("alert", op.brick, level="info", kind="top_empty", message=empty)
@@ -393,6 +412,8 @@ def run(cfg: CellConfig, opts: RunOptions, extra_sinks: Optional[list[Sink]] = N
                         if not opts.interactive:
                             status = "stopped"
                             break
+                        continue
+                    if rec.verdict == "EMPTY":                # station emptied between the check and the look
                         continue
                     done += 1
                     if s.world is not None and s.inspect_mode == "mock":   # truth only means something for mock scores
@@ -423,10 +444,13 @@ def run(cfg: CellConfig, opts: RunOptions, extra_sinks: Optional[list[Sink]] = N
                         s.bus.emit("alert", rec.brick, level="warning", kind="brick_lost",
                                    message=f"Brick lost: brick {rec.brick} dropped on the way to the inspection spot; "
                                            "it may lie on the table or the floor")
-                    if rec.verdict == "ABORTED" and cfg.scenes.stop_on_failed_pick:
-                        msg = "Could not pick, operator needed"
-                        s.bus.emit("alert", rec.brick, level="error", kind="pick_failed",
-                                   message=f"{msg}: brick {rec.brick}, {rec.regrasps + 1} attempts")
+                    if rec.verdict == "ABORTED" and (cfg.scenes.stop_on_failed_pick or station):
+                        missed = rec.reason.startswith("MISSED PICK")
+                        msg = "MISSED PICK, operator needed" if missed else "Could not pick, operator needed"
+                        s.bus.emit("alert", rec.brick, level="error", kind="missed_pick" if missed else "pick_failed",
+                                   message=f"{msg}: brick {rec.brick}, {rec.regrasps + 1} attempts. Re-place the "
+                                           "brick on the station, then press Start" if missed else
+                                           f"{msg}: brick {rec.brick}, {rec.regrasps + 1} attempts")
                         op.set("idle", msg)
                         if not opts.interactive:
                             status = "stopped"

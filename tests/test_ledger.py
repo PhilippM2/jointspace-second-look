@@ -99,7 +99,7 @@ def test_full_ledger_flow_into_the_report(studio, tmp_path, monkeypatch):
     from secondlook.eval.report import build_report
     from secondlook.eval.trials import eval_sort
     from secondlook.core.runner import RunOptions
-    cfg = load_config("config/cell.yaml")
+    cfg = load_config("tests/fixtures/cell.yaml")
     cfg.camera_check.enabled = False
     eval_sort(cfg, "config/trial_plan.clutter.csv", RunOptions(arm="mock", publish=False, db=db, quiet=True))
     out = build_report(db, str(tmp_path / "rep"), cfg=cfg)
@@ -115,7 +115,7 @@ def test_no_runs_says_not_measured(tmp_path):
     from secondlook.eval.trials import eval_sort
     from secondlook.core.runner import RunOptions
     db = str(tmp_path / "e.db")
-    cfg = load_config("config/cell.yaml")
+    cfg = load_config("tests/fixtures/cell.yaml")
     cfg.camera_check.enabled = False
     eval_sort(cfg, "config/trial_plan.clutter.csv", RunOptions(arm="mock", publish=False, db=db, quiet=True))
     out = build_report(db, str(tmp_path / "rep"), cfg=cfg)

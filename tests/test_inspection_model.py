@@ -11,14 +11,14 @@ TRAIN_PY = Path(".venv-train/bin/python")
 
 
 def _cfg(**insp):
-    d = yaml.safe_load(open("config/cell.yaml"))
+    d = yaml.safe_load(open("tests/fixtures/cell.yaml"))
     if insp:
         d["inspection"] = insp
-    return parse_config(d, "config/cell.yaml")
+    return parse_config(d, "tests/fixtures/cell.yaml")
 
 
 def test_default_is_patchcore_and_known_models_pass():
-    assert load_config("config/cell.yaml").inspection.model == "patchcore"
+    assert load_config("tests/fixtures/cell.yaml").inspection.model == "patchcore"
     assert _cfg(model="anomaly_dino").inspection.model == "anomaly_dino"
 
 
@@ -41,7 +41,7 @@ def test_pipeline_passes_the_model_to_the_training_worker(monkeypatch, tmp_path)
 
 
 def test_models_step_lists_the_choices():
-    r = subprocess.run([".venv/bin/python", "-m", "secondlook", "--config", "config/cell.yaml", "inspect", "models"],
+    r = subprocess.run([".venv/bin/python", "-m", "secondlook", "--config", "tests/fixtures/cell.yaml", "inspect", "models"],
                        capture_output=True, text=True)
     assert r.returncode == 0 and "patchcore" in r.stdout and "(in use)" in r.stdout and "dinomaly" in r.stdout
 

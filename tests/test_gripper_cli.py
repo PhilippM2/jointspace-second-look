@@ -18,7 +18,7 @@ def fake(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("target,key", [("open", "open"), ("close", "closed_cmd"), ("42.5", None)])
 def test_gripper_moves_jaws_only(fake, target, key, capsys):
-    g = load_config("config/cell.yaml").arm.gripper
+    g = load_config("tests/fixtures/cell.yaml").arm.gripper
     want = float(getattr(g, key)) if key else 42.5
     assert main(["gripper", target, "--arm", "sim"]) == 0
     sent = np.array(fake.sent)

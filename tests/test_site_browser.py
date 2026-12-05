@@ -34,7 +34,7 @@ def _free_port():
 @pytest.fixture
 def site(tmp_path):
     """A dashboard on a free port (no robot loop); yields (app, base_url)."""
-    cfg = load_config("config/cell.yaml")
+    cfg = load_config("tests/fixtures/cell.yaml")
     cfg.logging.db = str(tmp_path / "b.db")
     cfg.logging.media_dir = str(tmp_path / "media")
     app = make_app(cfg, subscribe=False)

@@ -66,7 +66,7 @@ def test_lock_plan_old_names_and_clamping():
     assert missing == []
 
 
-CELL = open("config/cell.yaml").read()
+CELL = open("tests/fixtures/cell.yaml").read()
 
 
 def test_yaml_edit_keeps_comments_and_validates():

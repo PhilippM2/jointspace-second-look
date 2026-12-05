@@ -172,9 +172,29 @@ def diagnose(config_path: str, arm: str = "mock", inspect: str = "auto", compile
             doc.add("PASS" if meta.is_file() else "FAIL", f"view {view.name} metadata",
                     str(meta) if meta.is_file() else f"{meta} missing (threshold not calibrated)",
                     f"secondlook inspect calibrate --view {view.name}")
+            if cfg.flow == "station" and meta.is_file():
+                import json as _json
+                pres = (_json.loads(meta.read_text()).get("presence") or {})
+                doc.add("PASS" if pres.get("threshold") is not None else "WARN", "station empty check",
+                        f"presence threshold {pres['threshold']:.3f} ({pres.get('note', '')})"
+                        if pres.get("threshold") is not None else
+                        "off: no empty-station images in the model, so an empty station looks like a brick",
+                        f"capture --view {view.name} --label empty (station clear, arm parked), then retrain")
             if compile_models and view.device in devices:
                 doc.run(f"view {view.name} compile+warm", lambda x=xml, d=view.device: _compile_warm(x, d),
                         "see docs/TROUBLESHOOTING.md (NPU compile failure)")
+
+    # ---- flow: station waypoints (the brick is inspected on the station, the arm parks out of view)
+    if cfg is not None and cfg.flow == "station":
+        from ..arm.waypoints import Waypoints
+        try:
+            wp = Waypoints.load(cfg.arm.waypoints)
+            miss = wp.missing("scripted", cfg.bins, cfg.bowls.get("review", "review"), "station", cfg.pick_station.park)
+            doc.add("PASS" if not miss else ("FAIL" if arm == "real" else "WARN"), "station waypoints",
+                    "all recorded (park: " + cfg.pick_station.park + ")" if not miss else f"missing: {', '.join(miss)}",
+                    "secondlook waypoints teach --arm real")
+        except Exception as e:  # noqa: BLE001
+            doc.add("WARN", "station waypoints", str(e))
 
     # ---- training env (only needed to train or retrain inspection models)
     _check_train_env(doc)

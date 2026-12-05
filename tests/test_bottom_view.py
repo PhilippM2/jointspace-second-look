@@ -6,7 +6,7 @@ import pytest
 from secondlook.core.config import ConfigError, faces_summary, load_config, parse_config
 from secondlook.core.events import ListSink
 from secondlook.core.runner import RunOptions, run
-from tests.cell_l2 import CELL  # config/cell.yaml at ladder level L2 (the shipped file starts at L0)
+from tests.cell_l2 import CELL  # tests/fixtures/cell.yaml at ladder level L2 (the shipped file starts at L0)
 
 
 def _cfg(tmp_path, bottom: bool):

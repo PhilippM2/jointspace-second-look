@@ -1,0 +1,160 @@
+# FROZEN COPY of the shipped config/cell.yaml in the station flow (ladder L0), for tests only.
+# Second Look station config: the single file edited on site.
+# Validated on load; a bad key fails with its path and what a valid value looks like.
+# Joint values are in the robot interface's units (normalized: body -100..100, gripper 0..100).
+
+station: event-laptop
+event_host: intel-HP-OmniBook-Ultra-Laptop-14t-kd000               # hostname of the event laptop (`hostname`); report charts from other hosts say "LAPTOP DATA"
+camera_setup: three            # three | top_wrist | top_inspection
+
+# Physical cameras. The loop opens a camera itself unless the policy runs and the camera is one of
+# pick.policy_cameras (then its frames come through the policy runtime, which holds the device).
+# So `top` is listed here too: scripted pick opens it directly, policy pick reads it through the runtime.
+# Use stable /dev/v4l/by-id/... paths. `secondlook cameras lock` fills `controls`.
+cameras:
+  top:
+    device: /dev/v4l/by-path/pci-0000:00:14.0-usb-0:1.3.3:1.3-video-index0   # `secondlook cameras list` on the event laptop
+    width: 640
+    height: 480
+    fps: 30
+    pixel_format: yuyv
+    controls: {}
+  inspect:
+    device: /dev/v4l/by-path/pci-0000:00:14.0-usb-0:1.4:1.3-video-index0
+    width: 640
+    height: 480
+    fps: 30
+    pixel_format: yuyv
+    controls: {}
+
+views:
+  - name: top
+    when: before_pick          # brick on the table, arm at home
+    frame_source: camera:top   # chosen from the pick mode: policy -> the runtime's "top", scripted -> opened here
+    faces: [studs]
+    roi: null
+    model: models/top
+    device: CPU                # set from `secondlook inspect bench` results (NPU|GPU|CPU)
+    precision: FP16
+    enabled: false
+  - name: side
+    when: before_pick          # flow station: the brick lies on the pick station, arm parked (pick_station.park)
+    frame_source: camera:inspect
+    faces: [front, side]       # look 1, then look 2 after the 90 degree turn (2x2 brick: one model, all sides)
+    roi: [160, 80, 320, 320]
+    roi_mode: fixed              # fixed | brick: find the brick in the ROI, grey out the rest (RUNBOOK; retrain)
+    model: models/side
+    device: CPU                # set from `secondlook inspect bench` results (NPU|GPU|CPU)
+    precision: INT8
+  - name: bottom               # optional 4th face: the underside, gripper pointed at the side camera
+    enabled: false             # to turn on: record waypoint inspect_bottom, train models/bottom
+                               # (capture --view bottom ...; inspect all --view bottom), then set
+                               # decision.require_faces: 4 and max_looks: 5
+    when: held
+    frame_source: camera:inspect
+    faces: [bottom]
+    roi: [160, 80, 320, 320]
+    model: models/bottom
+    device: CPU
+    precision: FP16
+
+decision:
+  threshold: 0.5               # only used without a calibrated model (mock); models carry their own
+  uncertain_margin: 0.08
+  max_looks: 1                 # flow station: 1 = one look (ladder L0); 2 = second look when unsure (L1)
+  require_faces: 1             # flow station: one clean side is enough; the second look only when unsure
+  roll_deg: 90                 # flow station: the turn between look 1 and look 2
+  max_regrasps: 0
+  rule: per_face_median        # per-face median of repeated looks; legacy_max = the seed's max over all looks
+  max_relooks_per_face: 0      # an unsure face is looked at again up to 2 more times; still unsure -> reject
+  relook_wiggle_deg: 8         # small wrist wiggle before a re-look (train and validate with these poses too)
+
+arm:
+  serial_port: /dev/serial/by-id/usb-1a86_USB_Single_Serial_5C94082129-if00
+  calibration: config/calibration/so101_follower.json            # path to the follower's LeRobot calibration JSON
+  unit: normalized
+  control_hz: 30               # = the demos' fps (30); a loaded policy export's fps replaces it
+  sim_robot_name: mujoco-so101-follow
+  sim_http: http://127.0.0.1:8080
+  telemetry_hz: 5
+  waypoints: config/waypoints.yaml
+  gripper:
+    open: 60
+    closed_cmd: 0
+    on_brick: null             # measured gripper position closed on a brick (calibrate on site)
+    on_nothing: null           # measured gripper position closed on nothing
+  safety:
+    max_speed: [60, 60, 60, 80, 120, 150]   # units per second, per joint
+    max_step: [3, 3, 3, 4, 6, 8]            # units per control tick, per joint
+    limit_margin: 2
+    tracking_error_max: 15
+    tracking_error_s: 0.5
+    stage_timeout_s: 30
+    first_run_speed_scale: 0.3
+
+pick:
+  mode: scripted               # policy | scripted
+  policy_export: null          # Studio export directory (contains runtime.yaml, exports/openvino)
+  policy_device: GPU
+  policy_cameras: [top, wrist]  # the cameras the policy export records and runs with; never the inspection camera
+  policy_task: null
+  present_seen_s: 3.0
+  present_timeout_s: 40
+
+camera_check:                  # scene check before each cycle, every camera: moved, lighting, blocked, frozen, bowl
+  enabled: true
+  views: null                  # default: one view per camera (its ROIs are masked out)
+  max_shift_px: 4              # moved more than this -> pause, "Camera moved, re-reference"
+  margin_px: 20                # kept out of the comparison around the ROI
+  ref_dir: models/camref       # `secondlook cameras reref` writes <view>.png + calibration (.json) here
+  bowls: {}                    # {view: [[x, y, w, h], ...]}: bowl regions in that camera, for "Bowl moved"
+
+energy:                        # package energy per brick (RAPL powercap; root-only by default, see ONSITE_TODO #6)
+  enabled: true
+  zone: null                   # default: the package zone, /sys/class/powercap/intel-rapl:0
+  baseline_s: 30               # idle baseline before the first brick, subtracted per brick
+
+flow: station                  # direct | staged | station (staged: pick -> set down at the mark -> top look -> pick from the mark;
+                               #   needs waypoints above_mark, mark and views[top].staged_roi; see RUNBOOK "Staged flow")
+
+pick_station:                  # flow: station (docs/STATION.md)
+  park: home                   # waypoint fully out of the inspection camera's view; teach `clear` if home is in view
+  grasp_retries: 1             # missed grasp: open, back to above_pick, retry once; then MISSED PICK
+  empty_poll_s: 1.0            # station empty: look again this often
+
+scenes:                        # scenes beyond one brick on a clear table (trial plan `scenario` column)
+  foreign_score: 0.9           # a reject scoring at/above this is reported "not a known good brick" (reason text only)
+  until_top_empty: true        # auto cycle ends when the top view sees nothing on the table
+  stop_on_failed_pick: true    # pick failed after max_regrasps: stop with "Could not pick, operator needed"
+
+bowls:
+  good: good                   # waypoints above_good / drop_good
+  defect: bad                  # waypoints above_bad / drop_bad
+  review: review               # waypoints above_review / drop_review (bins: 3)
+bins: 3                        # 3: GOOD, DEFECTIVE, REVIEW (still unsure after the re-looks, or not a known brick)
+                               # 2: GOOD and DEFECTIVE only (unsure and unknown items go to DEFECTIVE, as before)
+
+transport:
+  events: tcp://127.0.0.1:5556
+  control: tcp://127.0.0.1:5557
+  hwm: 50
+
+logging:
+  db: runs/secondlook.db
+  media_dir: runs/media
+  telemetry_hz: 5
+
+dashboard:
+  host: 127.0.0.1
+  port: 8050
+
+studio:
+  url: http://127.0.0.1:7860   # Physical AI Studio backend (REST API)
+  python: ~/physical-ai-hackathon/physical-ai-studio/application/backend/.venv/bin/python   # `dataset check` reads parquet with it
+
+mock:
+  defect_rate: 0.4
+  subtle_rate: 0.3
+  pick_fail_rate: 0.1
+  seed: 0
+  latency_ms: 6.0

@@ -69,7 +69,7 @@ WP = {"home": [0, -90, 90, 60, 0, 10], "inspect": [30, -30, 40, 0, -56, 10], "ab
 
 
 def make_arm(tmp_path, robot=None, mode="sim", **cfg_changes):
-    cfg = load_config("config/cell.yaml")
+    cfg = load_config("tests/fixtures/cell.yaml")
     for k, v in cfg_changes.items():
         obj, attr = k.rsplit(".", 1) if "." in k else ("", k)
         target = cfg

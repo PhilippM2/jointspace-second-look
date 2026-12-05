@@ -4,7 +4,7 @@ import pytest
 import yaml
 
 from secondlook.core.config import ConfigError, load_config, parse_config
-from tests.cell_l2 import CELL  # config/cell.yaml at ladder level L2 (the shipped file starts at L0)
+from tests.cell_l2 import CELL  # tests/fixtures/cell.yaml at ladder level L2 (the shipped file starts at L0)
 
 BASE = yaml.safe_load(open(CELL))
 
@@ -15,8 +15,13 @@ def mutated(fn):
     return d
 
 
+def test_live_config_is_valid():
+    """The live config/cell.yaml, whatever was edited on site, must load and validate."""
+    assert load_config("config/cell.yaml").views
+
+
 def test_repo_config_is_valid():
-    cfg = load_config("config/cell.yaml")                                    # shipped at ladder level L0
+    cfg = load_config("tests/fixtures/cell.yaml")                    # frozen shipped copy, ladder level L0
     assert [v.name for v in cfg.views] == ["top", "side", "bottom"]
     assert [v.name for v in cfg.active_views()] == ["side"]
     assert cfg.decision.require_faces == 2 and cfg.decision.max_looks == 2

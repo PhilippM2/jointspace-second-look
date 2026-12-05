@@ -1,5 +1,12 @@
 """Shared test setup."""
-import pytest
+import os
+
+# Tests read a frozen copy of the shipped config, never the live config/cell.yaml: legitimate on-site edits
+# (camera size, ROI, gripper calibration, ladder level) must not break them. Set before secondlook is imported;
+# subprocesses (`python -m secondlook ...`) inherit it.
+os.environ["SECONDLOOK_CONFIG"] = "tests/fixtures/cell.yaml"
+
+import pytest  # noqa: E402
 
 
 @pytest.fixture(autouse=True)

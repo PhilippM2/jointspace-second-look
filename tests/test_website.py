@@ -11,7 +11,7 @@ from secondlook.dash.server import WEB, make_app
 
 @pytest.fixture()
 def client(tmp_path):
-    cfg = load_config("config/cell.yaml")
+    cfg = load_config("tests/fixtures/cell.yaml")
     cfg.logging.db = str(tmp_path / "w.db")
     return TestClient(make_app(cfg, subscribe=False, control_timeout_s=0.2))
 
@@ -102,7 +102,7 @@ def test_control_forwards_view(client, monkeypatch):
 
 def test_brick_and_models_endpoints(tmp_path):
     from secondlook.core.runner import RunOptions, run
-    cfg = load_config("config/cell.yaml")
+    cfg = load_config("tests/fixtures/cell.yaml")
     cfg.logging.db = str(tmp_path / "b.db")
     run(cfg, RunOptions(arm="mock", bricks=2, publish=False, db=cfg.logging.db, quiet=True, control=False))
     c = TestClient(make_app(cfg, subscribe=False))
@@ -120,7 +120,7 @@ def test_placement_and_loadbench_endpoints(tmp_path):
     import time as _time
 
     from secondlook.logging.db import connect
-    cfg = load_config("config/cell.yaml")
+    cfg = load_config("tests/fixtures/cell.yaml")
     cfg.logging.db = str(tmp_path / "p.db")
     con = connect(cfg.logging.db)
     t = _time.time()
@@ -143,7 +143,7 @@ def test_placement_and_loadbench_endpoints(tmp_path):
 
 def test_analytics_endpoint(tmp_path):
     from secondlook.logging.db import connect
-    cfg = load_config("config/cell.yaml")
+    cfg = load_config("tests/fixtures/cell.yaml")
     cfg.logging.db = str(tmp_path / "a.db")
     con = connect(cfg.logging.db)
     con.execute("INSERT INTO runs (run_id, started_wall, source, kind) VALUES ('r1', 1.0, 'mock', 'sort')")
@@ -160,7 +160,7 @@ def test_analytics_endpoint(tmp_path):
 def test_training_endpoint(tmp_path):
     import json as _json
     from secondlook.logging.db import connect
-    cfg = load_config("config/cell.yaml")
+    cfg = load_config("tests/fixtures/cell.yaml")
     cfg.logging.db = str(tmp_path / "t.db")
     con = connect(cfg.logging.db)
     con.execute("INSERT INTO training_runs (t_wall, policy, dataset_name, episode_count, scenario_mix, status, payload_json) "
@@ -181,7 +181,7 @@ def test_training_endpoint(tmp_path):
 
 def test_loop_status_sets_idle_and_no_loop():
     from secondlook.dash.server import DashState
-    st = DashState(load_config("config/cell.yaml"))
+    st = DashState(load_config("tests/fixtures/cell.yaml"))
     assert st.loop_status({"state": "idle", "reason": "", "pid": 4242})["operator"]["state"] == "idle"
     assert st.robot_pid == 4242 and st.loop_status({"state": "idle", "reason": ""}) is None   # no change: no message
     assert st.loop_status(None)["operator"]["state"] == "no loop"
@@ -202,7 +202,7 @@ def test_control_rate_from_policy_export_and_in_meta(client):
 def test_stored_brick_milestone_and_ledger_carry_their_run_source(tmp_path):
     """The pages label mock data from these fields (MOCK DATA in the page head)."""
     from secondlook.logging.db import connect
-    cfg = load_config("config/cell.yaml")
+    cfg = load_config("tests/fixtures/cell.yaml")
     cfg.logging.db = str(tmp_path / "s.db")
     con = connect(cfg.logging.db)
     con.execute("INSERT INTO runs (run_id, started_wall, source, kind, status) VALUES ('m1', 1, 'mock', 'run', 'done')")

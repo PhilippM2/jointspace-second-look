@@ -18,7 +18,7 @@ def test_process_start_is_before_now():
 
 
 def test_startup_only_run_emits_the_time_and_does_one_action(tmp_path):
-    cfg = load_config("config/cell.yaml")
+    cfg = load_config("tests/fixtures/cell.yaml")
     cfg.logging.db, cfg.logging.media_dir = str(tmp_path / "s.db"), str(tmp_path / "m")
     sink = ListSink()
     recs = run(cfg, RunOptions(arm="mock", bricks=5, publish=False, db=cfg.logging.db, quiet=True, control=False,
@@ -34,7 +34,7 @@ def test_startup_only_run_emits_the_time_and_does_one_action(tmp_path):
 def test_bench_cold_then_cached_is_stored_and_reported(tmp_path):
     db = str(tmp_path / "b.db")
     lines = []
-    rows = run_bench("config/cell.yaml", "mock", "mock", 1, db=db, work=str(tmp_path / "w"), out=lines.append)
+    rows = run_bench("tests/fixtures/cell.yaml", "mock", "mock", 1, db=db, work=str(tmp_path / "w"), out=lines.append)
     assert [r["state"] for r in rows] == ["cold", "cached"] and all(r["seconds"] > 0 for r in rows)
     assert lines[-1].startswith("start to first action: cold ")
     got = latest(db)
@@ -47,7 +47,7 @@ def test_bench_cold_then_cached_is_stored_and_reported(tmp_path):
 
 @pytest.mark.skipif(not Path("models/side/model_int8.xml").is_file(), reason="no trained side model here")
 def test_bench_with_openvino_fills_the_cold_cache_and_the_cached_run_compiles_faster(tmp_path):
-    rows = run_bench("config/cell.yaml", "mock", "model", 1, views="side", frames="data/side/test/good",
+    rows = run_bench("tests/fixtures/cell.yaml", "mock", "model", 1, views="side", frames="data/side/test/good",
                      db=str(tmp_path / "b.db"), work=str(tmp_path / "w"), out=lambda *_: None)
     cold, cached = rows
     assert any((tmp_path / "w" / "ov_cache_cold0").iterdir())                      # the cold run filled it

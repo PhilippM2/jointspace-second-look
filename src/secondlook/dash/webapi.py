@@ -66,7 +66,7 @@ def router(cfg: CellConfig) -> APIRouter:
         ps = ladder.passes(db)
         lv = level if level in ladder.LEVELS else ladder.detect(cfg)
         return {"level": lv, "shown": ladder.shown(lv, ps, source), "levels": [
-            {"level": lv, "what": ladder.WHAT[lv], "not_built": ladder.NOT_BUILT.get(lv),
+            {"level": lv, "what": ladder.describe(lv, cfg.flow), "not_built": ladder.not_built(lv, cfg.flow),
              "passes": [p for p in ps if p["level"] == lv]} for lv in ladder.LEVELS],
             "highest_real": ladder.highest_passed(ps, "real"), "need": ladder.PASS_BRICKS}
 

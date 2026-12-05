@@ -75,9 +75,13 @@ class Waypoints:
         self.poses[name] = {"q": [round(float(v), 3) for v in q], "recorded": time.strftime("%Y-%m-%d %H:%M:%S"),
                             "note": note}
 
-    def missing(self, mode: str, bins: int = 2, review: str = "review") -> list[str]:
-        need = REQUIRED + (SCRIPTED if mode == "scripted" else ()) + \
-            ((f"above_{review}", f"drop_{review}") if bins == 3 else ())
+    def missing(self, mode: str, bins: int = 2, review: str = "review", flow: str = "direct",
+                park: str = "home") -> list[str]:
+        bins_wp = ((f"above_{review}", f"drop_{review}") if bins == 3 else ())
+        if flow == "station":                      # no inspect pose: the brick is looked at on the station
+            need = ("home", park) + SCRIPTED + ("above_good", "drop_good", "above_bad", "drop_bad") + bins_wp
+            return list(dict.fromkeys(n for n in need if n not in self.poses))
+        need = REQUIRED + (SCRIPTED if mode == "scripted" else ()) + bins_wp
         return [n for n in need if n not in self.poses]
 
     def save(self) -> None:

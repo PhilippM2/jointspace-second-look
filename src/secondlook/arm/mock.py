@@ -27,7 +27,8 @@ class MockArm:
     # seconds (invented, mock): stage = pick from the table + set down at the mark + home; present_mark = pick
     # from the mark to inspect (shorter: same pose every time)
     T = {"home": 1.5, "present": 4.0, "rotate": 1.2, "place": 3.0, "relook": 0.4, "present_view": 1.5,
-         "stage": 6.0, "present_mark": 3.5}
+         "stage": 6.0, "present_mark": 3.5, "station_pick": 2.5, "station_release": 1.0, "station_lift": 0.8,
+         "station_turn": 4.0}
 
     def __init__(self, world: MockWorld, clock: Clock, on_motion=None, time_scale: float = 1.0) -> None:
         self.w, self.clock = world, clock
@@ -94,6 +95,34 @@ class MockArm:
         self._go("inspect", self.T["present_mark"])
         self.joints[4] = self.roll
 
+    # ------------------------------------------------------------------ flow: station
+    # The brick lies on the station (the world's `upcoming` brick) until station_pick takes it; w.roll is the
+    # side toward the inspection camera, turned by station_turn.
+    def park(self) -> None:
+        self._go("home", self.T["home"])
+
+    def station_pick(self) -> None:
+        if self.w.done:                  # a new brick on the station (a retry keeps the same brick)
+            self.w.idx += 1
+            self.w.done = False
+        self.station = True
+        self.w.at_view = None
+        self.w.holding = self.w.rng.random() >= self.w.pick_fail_rate
+        self.grasped = self.w.holding
+        self._go("pick", self.T["station_pick"])
+
+    def station_release(self) -> None:
+        self.w.holding = False
+        self.clock.spend(self.T["station_release"])
+
+    def station_lift(self) -> None:
+        self.clock.spend(self.T["station_lift"])
+
+    def station_turn(self, degrees: float) -> None:
+        self.w.roll = (self.w.roll + round(degrees / 90)) % 4
+        self.w.holding = False           # set back down on the station
+        self._go("pick", self.T["station_turn"])
+
     def present_view(self, name: str) -> None:
         """Move the held brick to an extra held view's waypoint (inspect_<name>), e.g. the bottom look."""
         self.w.at_view = name
@@ -102,6 +131,8 @@ class MockArm:
         self.joints[4] = roll
 
     def grasp_check(self) -> GraspState:
+        if getattr(self, "station", False):          # station flow: the gripper reports what it closed on
+            return "ok" if self.w.holding else "empty"
         if self.w.lose_rate:             # mock with drops: the gripper reports what it closed on
             return "ok" if getattr(self, "grasped", False) else "empty"
         return "unknown"                 # the mock reports an empty grasp through the side view instead
@@ -132,6 +163,7 @@ class MockArm:
         self.w.holding = False
         self.w.at_view = None
         self.w.done = True
+        self.w.roll = 0                  # the next brick arrives with its front toward the camera
         self.placed = bowl
         self._go({"good": "good", "defect": "bad", "review": "review"}[bowl], self.T["place"])
 

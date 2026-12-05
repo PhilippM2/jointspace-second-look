@@ -26,7 +26,7 @@ def test_git_log_reads_this_repo():
 
 def test_pack_builds_missing_report_and_deck_and_zips_everything(tmp_path):
     db = str(tmp_path / "p.db")
-    cfg = load_config("config/cell.yaml")
+    cfg = load_config("tests/fixtures/cell.yaml")
     cfg.camera_check.enabled = False
     eval_sort(cfg, "config/trial_plan.clutter.csv", RunOptions(arm="mock", publish=False, db=db, quiet=True))
     out = build_pack(cfg, str(tmp_path / "sub" / "s.zip"), str(tmp_path / "rep"), db=db, say=lambda s: None)

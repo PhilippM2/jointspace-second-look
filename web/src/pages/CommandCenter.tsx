@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowRight, Mic } from "lucide-react";
 import { control, getJSON, ladderPath, useLive, type Brick, type State } from "../live";
-import { Card, Empty, PageHead, Spark, SplitBar, fmt, NM, ago, energyText, tempText } from "../ui";
+import { Card, Empty, PageHead, Spark, SplitBar, Verdict, fmt, NM, ago, energyText, tempText } from "../ui";
 import { ArmSketch, DecisionPath, FaceTiles, ScoreAxis, effortColor, effortShares, media } from "../components/decision";
 import { ask, type Reply } from "../ask";
 import { toast } from "../toast";
@@ -78,6 +78,19 @@ function Banner({ s }: { s: State | null }) {
   );
 }
 
+/** flow: station. The pick station's state from the loop's latest station alert: "STATION EMPTY" while it waits
+ *  for a brick, "MISSED PICK" after the grasp failed twice (until Start), "GRASP MISSED" while it retries. */
+export function stationState(s: State | null): { label: string; tone: string; why: string } | null {
+  const kinds = ["station_empty", "station_ok", "missed_pick", "grasp_missed"];
+  const a = (s?.alerts || []).find((x) => x.kind && kinds.includes(x.kind));
+  const st = s?.operator?.state;
+  if (!a) return null;
+  if (a.kind === "station_empty") return { label: "STATION EMPTY", tone: "var(--muted)", why: "waiting for a brick on the pick station" };
+  if (a.kind === "missed_pick" && st !== "running") return { label: "MISSED PICK", tone: "var(--stop)", why: a.message };
+  if (a.kind === "grasp_missed" && s?.current?.brick === a.brick) return { label: "GRASP MISSED", tone: "var(--warn)", why: a.message };
+  return null;
+}
+
 function Camera({ s, tick }: { s: State | null; tick: Record<string, number> }) {
   const views = Object.keys(s?.run?.view_faces || {});
   const [view, setView] = useState<string | null>(null);
@@ -88,6 +101,10 @@ function Camera({ s, tick }: { s: State | null; tick: Record<string, number> }) 
   const last = [...looks].reverse().find((l) => l.view === v);
   const hm = heat ? media(last?.heatmap_path) : null;
   const dev = v ? s?.run?.models?.[v]?.device : null;
+  const station = stationState(s);
+  const maxLooks = (s?.run as any)?.decision?.max_looks as number | undefined;
+  const isStation = (s?.run as any)?.flow === "station";
+  const curVerdict = s?.current?.verdict && meta && s.current.brick === meta.brick ? s.current.verdict.verdict : null;
   return (
     <Card title="What the camera sees" meta={v ? `${v.toUpperCase()}${meta ? ` · look ${meta.index ?? "—"}${meta.face ? ` · ${meta.face}` : ""}` : ""}` : "no run"}>
       <div className="row" style={{ marginBottom: 6 }}>
@@ -100,10 +117,13 @@ function Camera({ s, tick }: { s: State | null; tick: Record<string, number> }) 
           {hm && <img src={hm} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain", opacity: 0.45, mixBlendMode: "screen" }} />}
           {meta.score !== null && meta.score !== undefined && <span className="mono" style={{ position: "absolute", right: 8, top: 6, color: "var(--defect)", fontSize: 11 }}>score {meta.score.toFixed(2)}</span>}
           {meta.mock && <span className="chip src-MOCK" style={{ position: "absolute", left: 8, top: 6 }}>MOCK IMAGE</span>}
+          {station && <span className="chip" title={station.why} style={{ position: "absolute", left: 8, bottom: 8, color: station.tone, fontWeight: 700 }}>{station.label}</span>}
+          {meta.index ? <span className="chip mono" style={{ position: "absolute", right: 8, bottom: 8 }}>{`look ${meta.index}${isStation && maxLooks ? ` of max ${maxLooks}` : ""}${isStation && meta.index === 2 ? " · second look (turned 90°)" : ""}`}</span> : null}
         </>) : <Empty>{v ? "No camera frame yet. Frames arrive with each look." : "No run: no camera is open."}</Empty>}
       </div>
       <div className="row" style={{ marginTop: 6, flexWrap: "nowrap", overflow: "hidden" }}>
-        {meta && <span className="chip" style={{ color: meta.present ? "var(--good)" : "var(--muted)" }}>{meta.present ? "Brick present" : "No brick"}</span>}
+        {meta && <span className="chip" style={{ color: meta.present ? "var(--good)" : "var(--muted)" }}>{meta.present ? "Brick present" : isStation ? "Station empty" : "No brick"}</span>}
+        {curVerdict && <Verdict v={curVerdict} />}
         {last && last.latency_ms !== null && last.latency_ms !== undefined && <span className="chip" style={{ color: "var(--npu)" }}>Scored on {dev ?? "?"} · {last.latency_ms.toFixed(0)} ms</span>}
         {meta && <span className="faint mono" style={{ marginLeft: "auto", fontSize: 10.5 }}>{ago(meta.t)}</span>}
       </div>

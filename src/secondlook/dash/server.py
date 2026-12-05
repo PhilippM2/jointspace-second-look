@@ -123,6 +123,7 @@ class DashState:
                         "control_hz": d.get("control_hz"), "control_hz_source": d.get("control_hz_source"),
                         "bins": ((d.get("config") or {}).get("bins")),
                         "station": ((d.get("config") or {}).get("station")),
+                        "flow": ((d.get("config") or {}).get("flow")),
                         "view_faces": {v["name"]: v.get("faces", []) for v in (d.get("config") or {}).get("views", [])
                                        if v.get("enabled", True) and v.get("name") in (d.get("views") or [])},
                         "view_sources": {v["name"]: v.get("frame_source") for v in (d.get("config") or {}).get("views", [])

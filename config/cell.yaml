@@ -37,9 +37,9 @@ views:
     precision: FP16
     enabled: false
   - name: side
-    when: held                 # brick held at the inspect waypoint
+    when: before_pick          # flow station: the brick lies on the pick station, arm parked (pick_station.park)
     frame_source: camera:inspect
-    faces: [front, back]       # one per look, 180 degree roll between looks
+    faces: [front, side]       # look 1, then look 2 after the 90 degree turn (2x2 brick: one model, all sides)
     roi: [160, 80, 320, 320]
     roi_mode: fixed              # fixed | brick: find the brick in the ROI, grey out the rest (RUNBOOK; retrain)
     model: models/side
@@ -60,9 +60,9 @@ views:
 decision:
   threshold: 0.5               # only used without a calibrated model (mock); models carry their own
   uncertain_margin: 0.08
-  max_looks: 2
-  require_faces: 2             # studs + front + back
-  roll_deg: 180
+  max_looks: 1                 # flow station: 1 = one look (ladder L0); 2 = second look when unsure (L1)
+  require_faces: 1             # flow station: one clean side is enough; the second look only when unsure
+  roll_deg: 90                 # flow station: the turn between look 1 and look 2
   max_regrasps: 0
   rule: per_face_median        # per-face median of repeated looks; legacy_max = the seed's max over all looks
   max_relooks_per_face: 0      # an unsure face is looked at again up to 2 more times; still unsure -> reject
@@ -113,8 +113,13 @@ energy:                        # package energy per brick (RAPL powercap; root-o
   zone: null                   # default: the package zone, /sys/class/powercap/intel-rapl:0
   baseline_s: 30               # idle baseline before the first brick, subtracted per brick
 
-flow: direct                   # direct | staged (staged: pick -> set down at the mark -> top look -> pick from the mark;
+flow: station                  # direct | staged | station (staged: pick -> set down at the mark -> top look -> pick from the mark;
                                #   needs waypoints above_mark, mark and views[top].staged_roi; see RUNBOOK "Staged flow")
+
+pick_station:                  # flow: station (docs/STATION.md)
+  park: home                   # waypoint fully out of the inspection camera's view; teach `clear` if home is in view
+  grasp_retries: 1             # missed grasp: open, back to above_pick, retry once; then MISSED PICK
+  empty_poll_s: 1.0            # station empty: look again this often
 
 scenes:                        # scenes beyond one brick on a clear table (trial plan `scenario` column)
   foreign_score: 0.9           # a reject scoring at/above this is reported "not a known good brick" (reason text only)

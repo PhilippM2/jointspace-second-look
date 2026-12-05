@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from ..core.mock_world import MockBrick, MockWorld
+from ..core.mock_world import ROLL_RING, MockBrick, MockWorld
 from .base import InspectionResult
 
 
@@ -26,11 +26,23 @@ class MockInspector:
             score = rng.gauss(0.30, 0.06)
         return min(max(score, 0.0), 1.0)
 
+    @property
+    def station(self) -> bool:
+        """flow: station: a before_pick view that names sides (front, side) looks at the brick on the station."""
+        return self.kind == "before_pick" and self.faces != ["studs"] and bool(self.faces)
+
     def table_present(self) -> bool:
         """Top view: is anything left on the table? (no score drawn: the random stream stays the seed's)"""
         return self.w.remaining() > 0
 
     def inspect(self) -> InspectionResult:
+        if self.station:
+            if self.w.remaining() <= 0:
+                return InspectionResult(False, None, 0.5, 0.5, threshold=0.5)
+            seen = ROLL_RING[self.w.roll]                   # on the table no jaw covers a side: all four visible
+            face = self.faces[self.w.roll % len(self.faces)]
+            return InspectionResult(True, self._score(self.w.upcoming, seen), self.latency_ms, self.latency_ms,
+                                    face=face, threshold=0.5)
         if self.kind == "before_pick":
             if self.w.remaining() <= 0:                     # nothing left on the table
                 return InspectionResult(False, None, 0.5, 0.5, face="studs", threshold=0.5)

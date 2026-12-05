@@ -121,4 +121,4 @@ def test_run_uses_the_same_crop_and_refuses_a_mode_mismatch(tmp_path):
 
 def test_roi_mode_in_config_defaults_to_fixed():
     from secondlook.core.config import load_config
-    assert all(v.roi_mode == "fixed" for v in load_config("config/cell.yaml").views)
+    assert all(v.roi_mode == "fixed" for v in load_config("tests/fixtures/cell.yaml").views)

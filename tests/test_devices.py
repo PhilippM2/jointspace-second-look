@@ -67,7 +67,7 @@ def test_dashboard_feeds_look_latency_to_the_sampler(tmp_path):
     from secondlook.core.events import ListSink
     from secondlook.core.runner import RunOptions, run
     from secondlook.dash.server import make_app
-    cfg = load_config("config/cell.yaml")
+    cfg = load_config("tests/fixtures/cell.yaml")
     cfg.logging.db, cfg.logging.media_dir = str(tmp_path / "d.db"), str(tmp_path / "m")
     sink = ListSink()
     run(cfg, RunOptions(arm="mock", bricks=2, publish=False, db=cfg.logging.db, quiet=True, control=False),

@@ -180,7 +180,7 @@ def add_ladder(sub: argparse._SubParsersAction) -> None:
             except (ladder.LadderError, ValueError, KeyError) as e:
                 print(f"not applied: {e}")
                 return 1
-            print(f"{a.config}: level {lv} ({ladder.WHAT[lv]})")
+            print(f"{a.config}: level {lv} ({ladder.describe(lv, _load(a).flow)})")
             for c in changes or ["already at this level, nothing changed"]:
                 print(f"  {c}")
             ps = ladder.passes(a.db or _load(a).logging.db)
@@ -222,7 +222,9 @@ def add_ctl(sub: argparse._SubParsersAction) -> None:
 # ----------------------------------------------------------------------------- main
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="secondlook", description="Second Look inspection cell (team Joint Space)")
-    p.add_argument("--config", default="config/cell.yaml", help="station config (default: config/cell.yaml)")
+    from .core.config import DEFAULT_CONFIG
+    p.add_argument("--config", default=DEFAULT_CONFIG,
+                   help="station config (default: config/cell.yaml, or $SECONDLOOK_CONFIG)")
     p.add_argument("-v", "--verbose", action="store_true")
     sub = p.add_subparsers(dest="command", required=True, metavar="command")
     _register_late()

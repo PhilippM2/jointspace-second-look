@@ -14,6 +14,12 @@ no operator stop, no camera-moved stop); the pass is stored with its time, run a
 Demo at the highest level passed on the real arm.
 
 L5 cannot be applied: detect-and-pick and the shadow twin were not built (ONSITE_TODO #37, #38).
+
+flow: station has its own two levels (the brick is inspected lying on the pick station, docs/STATION.md):
+  L0  one look of the brick on the station, arm parked
+  L1  + the second look: still unsure after look 1 -> pick, turn 90 degrees, set down, park, look again
+`ladder apply` reads the flow from the file it edits, so `secondlook ladder apply L1` on a station config
+turns the second look on (decision.max_looks: 1 -> 2) and nothing else.
 """
 from __future__ import annotations
 
@@ -44,6 +50,29 @@ ADDS: dict[str, dict[str, Any]] = {
     "L5": {"inspection.model": "anomaly_dino"},
 }
 NOT_BUILT = {"L5": ["detect-and-pick (ONSITE_TODO #37)", "shadow twin (ONSITE_TODO #38)"]}
+STATION_WHAT = {
+    "L0": "station: one look of the brick on the pick station, arm parked",
+    "L1": "station: + second look when unsure (pick, turn 90 deg, set down, look again)",
+}
+STATION_ADDS: dict[str, dict[str, Any]] = {
+    "L0": {"flow": "station", "pick.mode": "scripted", "views.top.enabled": False, "views.side.enabled": True,
+           "views.bottom.enabled": False, "views.side.when": "before_pick", "views.side.roi_mode": "fixed",
+           "decision.max_looks": 1, "decision.require_faces": 1, "decision.max_relooks_per_face": 0,
+           "decision.max_regrasps": 0, "decision.roll_deg": 90.0, "inspection.model": "patchcore"},
+    "L1": {"decision.max_looks": 2},
+}
+
+
+def describe(level: str, flow: str = "direct") -> str:
+    if flow == "station":
+        return STATION_WHAT.get(level, f"not defined for flow: station (levels {', '.join(STATION_ADDS)})")
+    return WHAT[level]
+
+
+def not_built(level: str, flow: str = "direct") -> Optional[list[str]]:
+    if flow == "station":
+        return None if level in STATION_ADDS else [f"not defined for flow: station"]
+    return NOT_BUILT.get(level)
 PASS_BRICKS = 10
 
 
@@ -51,12 +80,16 @@ class LadderError(ValueError):
     pass
 
 
-def settings(level: str) -> dict[str, Any]:
+def settings(level: str, flow: str = "direct") -> dict[str, Any]:
     if level not in LEVELS:
         raise LadderError(f"unknown level {level!r}; levels: {', '.join(LEVELS)}")
+    adds = STATION_ADDS if flow == "station" else ADDS
+    if level not in adds:
+        raise LadderError(f"{level} is not defined for flow: station; its levels are {', '.join(adds)} "
+                          "(L1 = second look)")
     out: dict[str, Any] = {}
     for lv in LEVELS[: LEVELS.index(level) + 1]:
-        out.update(ADDS[lv])
+        out.update(adds[lv])
     return out
 
 
@@ -75,10 +108,12 @@ def _get(cfg: Any, path: str) -> tuple[bool, Any]:
 def holds(cfg: Any, level: str) -> list[str]:
     """Settings of `level` the config does not have (empty: the config is at least at this level).
     A view the config does not have counts as disabled."""
-    if level in NOT_BUILT:
+    if cfg.flow == "station" and level not in STATION_ADDS:
+        return [f"{level}: not defined for flow: station"]
+    if cfg.flow != "station" and level in NOT_BUILT:
         return [f"{x}: not built" for x in NOT_BUILT[level]]
     bad = []
-    for path, want in settings(level).items():
+    for path, want in settings(level, cfg.flow).items():
         ok, have = _get(cfg, path)
         if not ok:
             if path.endswith(".enabled") and want is False:
@@ -100,16 +135,16 @@ def detect(cfg: Any) -> Optional[str]:
 
 def edit_text(text: str, level: str) -> tuple[str, list[str]]:
     from .yaml_edit import set_section_key, set_top_key, set_view_key
-    if level in NOT_BUILT:
-        raise LadderError(f"{level} cannot be applied: not built: {', '.join(NOT_BUILT[level])}. "
-                          f"The highest level that can be applied is {LEVELS[LEVELS.index(level) - 1]}.")
     import yaml
     from .config import parse_config
     doc = yaml.safe_load(text) or {}
     cur = parse_config(doc, "<cell.yaml>")             # effective values, defaults included
+    if cur.flow != "station" and level in NOT_BUILT:
+        raise LadderError(f"{level} cannot be applied: not built: {', '.join(NOT_BUILT[level])}. "
+                          f"The highest level that can be applied is {LEVELS[LEVELS.index(level) - 1]}.")
     names = {v.get("name") for v in doc.get("views") or []}
     changes = []
-    for path, want in settings(level).items():
+    for path, want in settings(level, cur.flow).items():
         parts = path.split(".")
         if parts[0] == "views" and parts[1] not in names:
             if parts[2] == "enabled" and want is False:
@@ -204,8 +239,9 @@ def status_lines(cfg: Any, db: str) -> list[str]:
         last = (real or mine)[-1] if mine else None
         when = (time.strftime("%Y-%m-%d %H:%M", time.localtime(last["t_wall"])) + f" ({last['source']}, run "
                 f"{last['run_id']})") if last else "not passed"
-        nb = f"  NOT BUILT: {', '.join(NOT_BUILT[lv])}" if lv in NOT_BUILT else ""
-        out.append(f"{'>' if lv == cur else ' '} {lv}  {WHAT[lv]:<62} {when}{nb}")
+        nbl = not_built(lv, cfg.flow)
+        nb = f"  NOT BUILT: {', '.join(nbl)}" if nbl else ""
+        out.append(f"{'>' if lv == cur else ' '} {lv}  {describe(lv, cfg.flow):<62} {when}{nb}")
     top = highest_passed(ps, "real")
     out += ["", f"highest level passed on the real arm: {top or 'none'}  (demo at this level)"]
     return out

@@ -32,12 +32,14 @@ def test_counts_match_the_data_plan():
     assert n[("top", "val", "good")] == 40 and n[("top", "test", "good")] == 40
 
 
-def test_wiggle_poses_on_side_good_train_and_val_only():
+def test_no_command_moves_the_arm_and_side_faces_are_station_sides():
+    """flow: station: the brick lies on the pick station, the arm stays parked; sides are front and side."""
     p = build_parser()
     for ln in _commands():
         a = p.parse_args(shlex.split(ln)[1:])
-        wants = a.view == "side" and a.label == "good" and a.split in ("train", "val")
-        assert (a.arm == "real") == wants, ln
+        assert a.arm is None, ln
+        if a.view == "side" and a.face:
+            assert a.face in ("front", "side"), ln
 
 
 def test_splits_are_separate_sessions_and_bricks_do_not_leak():

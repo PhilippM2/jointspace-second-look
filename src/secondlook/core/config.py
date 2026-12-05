@@ -8,6 +8,7 @@ full key path and what a valid value looks like, for example:
 from __future__ import annotations
 
 import dataclasses
+import os
 import types
 import typing
 from dataclasses import dataclass, field
@@ -18,6 +19,12 @@ import yaml
 
 FACES = ("studs", "front", "back", "jawL", "jawR", "bottom")
 VISIBLE_FACES = ("studs", "front", "back")
+# flow: station looks at the brick lying on the pick station. A 2x2 brick is symmetric, so its four sides are
+# one kind of face; "front" is the side toward the camera, "side" the one after a 90 degree turn.
+STATION_FACES = ("front", "side")
+FACE_NAMES = FACES + tuple(f for f in STATION_FACES if f not in FACES)   # accepted in views[].faces
+# config the loop and the tools read when no --config is given (tests point it at a frozen copy)
+DEFAULT_CONFIG = os.environ.get("SECONDLOOK_CONFIG") or "config/cell.yaml"
 FRAME_SOURCE_KINDS = ("runtime", "camera", "mjpeg", "folder", "mock")
 
 
@@ -109,6 +116,15 @@ class PickConfig:
     policy_task: Optional[str] = None
     present_seen_s: float = 3.0                   # brick seen continuously this long ends the policy stage
     present_timeout_s: float = 40.0
+
+
+@dataclass
+class PickStationConfig:
+    """flow: station. The brick is inspected lying on the pick station (a taped square under the `pick`
+    waypoint) while the arm is parked out of the camera's view, then picked and sorted."""
+    park: str = "home"                            # waypoint fully out of the inspection camera's view
+    grasp_retries: int = 1                        # missed grasp: open, back to above_pick, try again this often
+    empty_poll_s: float = 1.0                     # station empty: look again this often (interactive loop)
 
 
 @dataclass
@@ -222,7 +238,11 @@ class CellConfig:
     # direct: the pick presents the brick straight to the held views. staged: the pick (policy or scripted)
     # only brings the brick to a fixed staging mark, a scripted place sets it down flat, the top look is taken
     # there, and a scripted pick from the mark presents it. Waypoints above_mark and mark are needed.
-    flow: Literal["direct", "staged"] = "direct"
+    # station: no held look. The side view (when: before_pick) inspects the brick on the pick station with the
+    # arm parked (pick_station.park); a brick still unsure after the first look is picked, turned by
+    # decision.roll_deg, set back down and looked at again (decision.max_looks >= 2); then picked and sorted.
+    flow: Literal["direct", "staged", "station"] = "direct"
+    pick_station: PickStationConfig = field(default_factory=PickStationConfig)
     path: Optional[str] = None                    # where this config was loaded from (not a YAML key)
 
     def view(self, name: str) -> Optional[ViewConfig]:
@@ -338,15 +358,18 @@ def _check(cfg: CellConfig) -> None:
             raise ConfigError(f"{p}.frame_source: {v.frame_source!r} needs a target after the colon")
         if not v.faces:
             raise ConfigError(f"{p}.faces: must list at least one face, e.g. [studs] or [front, back]")
+        allowed = FACE_NAMES if cfg.flow == "station" else FACES       # "side": the station's turned side
         for j, f in enumerate(v.faces):
-            if f not in FACES:
-                raise ConfigError(f"{p}.faces[{j}]: got {f!r}, expected one of: {', '.join(FACES)}")
+            if f not in allowed:
+                raise ConfigError(f"{p}.faces[{j}]: got {f!r}, expected one of: {', '.join(allowed)}")
         if v.roi is not None and (len(v.roi) != 4 or v.roi[2] <= 0 or v.roi[3] <= 0 or min(v.roi[:2]) < 0):
             raise ConfigError(f"{p}.roi: got {v.roi!r}, expected [x, y, w, h] with w, h > 0, or null")
-        if v.when == "before_pick" and v.faces != ["studs"]:
-            raise ConfigError(f"{p}.faces: a before_pick view sees the brick on the table, so only "
-                              f"[studs]; got {v.faces}")
-    if cfg.views and not any(v.when == "held" for v in cfg.active_views()):
+        if v.when == "before_pick" and v.faces != ["studs"] and not (cfg.flow == "station" and v.enabled):
+            raise ConfigError(f"{p}.faces: a before_pick view sees the brick on the table from above, so only "
+                              f"[studs]; got {v.faces} (flow: station allows the station view's sides)")
+    if cfg.flow == "station":
+        _check_station(cfg)
+    elif cfg.views and not any(v.when == "held" for v in cfg.active_views()):
         raise ConfigError("views: at least one enabled view with when: held is needed for the side look")
     d = cfg.decision
     if not 0 <= d.uncertain_margin < 1:
@@ -386,10 +409,37 @@ def _check(cfg: CellConfig) -> None:
         raise ConfigError(f"arm.control_hz: got {cfg.arm.control_hz}, expected a number in (0, 200]")
 
 
+def _check_station(cfg: CellConfig) -> None:
+    active = cfg.active_views()
+    if len(active) != 1 or active[0].when != "before_pick":
+        raise ConfigError("flow: station inspects the brick on the pick station with one view: exactly one enabled "
+                          "view, with when: before_pick (the side view); got "
+                          + (", ".join(f"{v.name} ({v.when})" for v in active) or "none"))
+    v = active[0]
+    bad = [f for f in v.faces if f not in STATION_FACES]
+    if bad:
+        raise ConfigError(f"views[{v.name}].faces: flow: station names the brick's sides {list(STATION_FACES)} "
+                          f"(first look, then after the turn); got {v.faces}")
+    if cfg.pick.mode != "scripted":
+        raise ConfigError("pick.mode: flow: station picks from the station with the scripted pick; got "
+                          f"{cfg.pick.mode!r}")
+    if cfg.pick_station.grasp_retries < 0:
+        raise ConfigError(f"pick_station.grasp_retries: got {cfg.pick_station.grasp_retries}, expected >= 0")
+    if cfg.pick_station.empty_poll_s <= 0:
+        raise ConfigError(f"pick_station.empty_poll_s: got {cfg.pick_station.empty_poll_s}, expected > 0")
+
+
+def station_view(cfg: CellConfig) -> Optional[ViewConfig]:
+    """flow: station: the view that inspects the brick on the station."""
+    if cfg.flow != "station":
+        return None
+    return next((v for v in cfg.active_views() if v.when == "before_pick"), None)
+
+
 def seen_faces(views: list[ViewConfig]) -> list[str]:
     """Faces the given views can inspect, in FACES order. Jaw faces are covered by the jaws, never seen."""
     fs = {f for v in views for f in v.faces if not f.startswith("jaw")}
-    return [f for f in FACES if f in fs]
+    return [f for f in FACE_NAMES if f in fs]
 
 
 def faces_summary(views: list[ViewConfig]) -> str:
@@ -439,8 +489,8 @@ def apply_flow(cfg: CellConfig) -> None:
                 v.model = v.staged_model
 
 
-def load_config(path: str | Path = "config/cell.yaml") -> CellConfig:
-    p = Path(path)
+def load_config(path: Optional[str | Path] = None) -> CellConfig:
+    p = Path(path or DEFAULT_CONFIG)
     if not p.is_file():
         raise ConfigError(f"{p}: file not found (run from the repo root or pass --config)")
     try:

@@ -18,5 +18,11 @@ class Arm(Protocol):
     def place(self, bowl: str) -> None: ...           # drop into the "good", "defect" or "review" bowl
     def stage(self) -> None: ...                      # flow staged: brick to the staging mark, set down, arm home
     def present_from_mark(self) -> None: ...          # flow staged: scripted pick from the mark, hold at inspect
+    # flow: station (the brick is inspected lying on the pick station)
+    def park(self) -> None: ...                       # go to pick_station.park: out of the inspection camera's view
+    def station_pick(self) -> None: ...               # open, above_pick, pick, close (grasp_check() tells if it held)
+    def station_release(self) -> None: ...            # missed grasp: open, back to above_pick
+    def station_lift(self) -> None: ...               # held brick up to above_pick (before going to a bin)
+    def station_turn(self, degrees: float) -> None: ...   # held brick: up, roll, set back down turned, open, up
     def telemetry(self) -> Optional[dict]: ...        # joints, effort, temperature (None if unavailable)
     def hold(self) -> None: ...                       # stop and hold the measured pose

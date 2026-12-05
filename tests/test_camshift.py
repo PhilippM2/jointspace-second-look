@@ -12,7 +12,7 @@ from secondlook.core.control import request
 from secondlook.core.events import ListSink
 from secondlook.core.runner import RunOptions, run
 from secondlook.vision.camshift import CameraCheck, MockSceneSource, background_mask, measure
-from tests.cell_l2 import CELL  # config/cell.yaml at ladder level L2 (the shipped file starts at L0)
+from tests.cell_l2 import CELL  # tests/fixtures/cell.yaml at ladder level L2 (the shipped file starts at L0)
 
 ROI = [160, 80, 320, 320]
 

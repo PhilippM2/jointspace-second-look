@@ -26,6 +26,7 @@ from .waypoints import Waypoints
 log = logging.getLogger(__name__)
 GRIPPER = 5
 ROLL = 4
+HOME_TOL = 5.0          # units: `relax` calls the arm home only when every joint is this close
 
 
 class RegisterReader:
@@ -318,6 +319,38 @@ class RobotArm:
         self.go("above_mark")
         self.go("inspect")
 
+    # ------------------------------------------------------------------ flow: station
+    def park(self) -> None:
+        name = self.cfg.pick_station.park
+        if self._at != name:                               # already parked: no move (and no first-run prompt)
+            self.go(name)
+
+    def station_pick(self) -> None:
+        g = self.cfg.arm.gripper
+        self.gripper(g.open, "open")
+        self.go("above_pick")
+        self.go("pick")
+        self.gripper(g.closed_cmd, "close")
+        self.grasp_closed_at = float(self._observe()[GRIPPER])
+
+    def station_release(self) -> None:
+        self.gripper(self.cfg.arm.gripper.open, "open (missed grasp)")
+        self.go("above_pick")
+
+    def station_lift(self) -> None:
+        self.go("above_pick")
+
+    def station_turn(self, degrees: float) -> None:
+        """Held brick: lift, roll the wrist, set it back down on the station with that roll, open, lift."""
+        self.go("above_pick")
+        self.rotate_wrist(degrees)
+        q = np.asarray(self.wp.get("pick"), float)
+        q[ROLL] = float(self.commanded[ROLL])              # keep the turn while descending
+        q[GRIPPER] = float(self.commanded[GRIPPER])        # still closed on the brick
+        self.move_to(q, "set down turned", speed_scale=0.5)
+        self.gripper(self.cfg.arm.gripper.open, "release turned")
+        self.go("above_pick")
+
     def present_view(self, name: str) -> None:
         """Move the held brick to an extra held view's waypoint, e.g. inspect_bottom: gripper pointed at the
         side camera so the underside faces it. One waypoint per extra view (`waypoints record inspect_<name>`)."""
@@ -372,6 +405,13 @@ class RobotArm:
                 "current": list(r.current) if r and r.available else None,
                 "source": self.mode}
 
+    def home_error(self) -> tuple[str, float]:
+        """(joint, units) of the largest gap between the measured pose and the home waypoint, gripper excluded."""
+        d = np.abs(self._observe() - np.asarray(self.wp.get("home"), float))
+        d[GRIPPER] = 0.0
+        j = int(np.argmax(d))
+        return self.watchdog.joints[j], float(d[j])
+
     def hold(self) -> None:
         try:
             meas = self._observe()
@@ -386,7 +426,10 @@ class RobotArm:
         self.go("home", speed_scale=0.3)
         if self.mode != "real":
             return
-        if confirm and not self.confirm("Arm is home. Disable torque now (it will sag)?"):
+        joint, off = self.home_error()
+        where = (f"Arm is home (every joint within {off:.1f} units)" if off <= HOME_TOL else
+                 f"Arm is NOT at home: {joint} is {off:.1f} units away (blocked, or the move ended early)")
+        if confirm and not self.confirm(f"{where}. Disable torque now (it will sag)?"):
             return
         set_torque = getattr(self.robot, "set_torque", None)
         if set_torque is None:

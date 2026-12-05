@@ -5,6 +5,13 @@
                                      |---------ROTATE----------|   (roll the wrist, look at another face)
                                      |---------REGRASP---------|   (no brick: pick again, at most N times)
 
+flow: station (the brick is inspected lying on the pick station, never while it dangles in the gripper):
+
+    PARK -> LOOK 1 (front) -> DECIDE --unsure, looks left--> PICK -> TURN (roll, set down) -> PARK -> LOOK 2 (side)
+                                |                                                                    |
+                                +------------- final <---------------- DECIDE over both looks <------+
+            final -> PICK (missed grasp: open, above_pick, retry once; then MISSED PICK) -> bin -> PARK
+
 Every brick produces one BrickRecord with every look, score, stage timing and
 the reason sentence, and the matching events on the EventBus.
 """
@@ -88,7 +95,7 @@ class Cell:
     def __init__(self, arm: Arm, views: list[tuple[ViewConfig, Inspector]], settings: DecisionSettings,
                  clock: Clock, bus: Optional[EventBus] = None, media: Optional[MediaSink] = None,
                  frames: Any = None, foreign_score: Optional[float] = None, flow: str = "direct",
-                 bins: int = 2) -> None:
+                 bins: int = 2, grasp_retries: int = 1) -> None:
         self.arm, self.settings, self.clock = arm, settings, clock
         self.bins = bins                         # 3: unsure and unknown items go to REVIEW (core/bins.py)
         self.foreign_score = foreign_score       # reject at/above this: reported "not a known good brick"
@@ -97,10 +104,21 @@ class Cell:
                                   settings.require_faces, settings.max_relooks_per_face, settings.rule)
         self.top = [(v, i) for v, i in views if v.when == "before_pick"]
         held = [(v, i) for v, i in views if v.when == "held"]
-        if not held:
-            raise ValueError("Cell needs at least one view with when: held")
-        self.side_view, self.side = held[0]
-        self.held = held                     # held[1:]: extra held views (e.g. bottom), each at its own waypoint
+        self.station = None                  # flow station: the (view, inspector) that looks at the station
+        self.grasp_retries = grasp_retries
+        self._first: Optional[InspectionResult] = None   # station look taken by the empty check, reused as look 1
+        if flow == "station":
+            if len(self.top) != 1:
+                raise ValueError("flow: station needs exactly one before_pick view (the station view)")
+            self.station = self.top[0]
+            self.top = []
+            self.side_view, self.side = self.station
+            self.held = []
+        else:
+            if not held:
+                raise ValueError("Cell needs at least one view with when: held")
+            self.side_view, self.side = held[0]
+            self.held = held                 # held[1:]: extra held views (e.g. bottom), each at its own waypoint
         self.bus = bus or EventBus("no-run")
         self.media = media
         self.frames = frames                 # FramePublisher (dashboard images), optional
@@ -118,8 +136,13 @@ class Cell:
             self.bus.emit("stage_finished", brick, stage=name, duration_s=dt)
 
     def _look(self, brick: int, view: ViewConfig, insp: Inspector, index: int, face: Optional[str],
-              grasp: int, stages: list) -> LookRecord:
-        res: InspectionResult = self._stage(brick, f"look_{view.name}", insp.inspect, stages)
+              grasp: int, stages: list, res: Optional[InspectionResult] = None) -> LookRecord:
+        if res is None:
+            res = self._stage(brick, f"look_{view.name}", insp.inspect, stages)
+        else:                                  # taken already (station empty check): logged as this look
+            self.bus.emit("stage_started", brick, stage=f"look_{view.name}")
+            stages.append((f"look_{view.name}", res.total_ms / 1000.0))
+            self.bus.emit("stage_finished", brick, stage=f"look_{view.name}", duration_s=res.total_ms / 1000.0)
         crop_path = heat_path = None
         if self.media is not None and res.crop is not None:
             crop_path, heat_path = self.media(view.name, brick, index, res)
@@ -145,9 +168,27 @@ class Cell:
         self.bus.emit("look", brick, **asdict(rec))
         return rec
 
+    def station_empty(self, brick: int = 0) -> Optional[str]:
+        """flow station, arm parked: is the station empty? The look is kept and used as the brick's first look
+        (no second capture). Empty means the model's presence check (difference against the median empty-station
+        image from the `empty` captures) found nothing; without empty captures it always finds a brick."""
+        view, insp = self.station
+        check = getattr(insp, "table_present", None)      # mock: presence without drawing a score
+        if check is not None and not getattr(insp, "station", False):
+            present = check()
+        else:
+            res = insp.inspect()
+            present = res.present
+            self._first = res if present else None
+            if not present and self.frames is not None:      # the dashboard shows the empty station
+                self.frames.submit(view.name, brick, 0, None, res)
+        return None if present else "Station empty: put a brick on the pick station"
+
     def top_empty(self) -> Optional[str]:
         """Before a brick: does the top view show nothing on the table? Returns the message, or None.
         Staged flow: the top view watches the staging mark, which is empty before every brick: no check."""
+        if self.station is not None:
+            return self.station_empty()
         if not self.top or self.flow == "staged":
             return None
         view, insp = self.top[0]
@@ -163,6 +204,8 @@ class Cell:
 
     def sort_one(self, brick_no: int, scene: Optional[str] = None) -> BrickRecord:
         """scene: the trial plan's scenario for this brick, if known (container: the top look is skipped)."""
+        if self.station is not None:
+            return self._sort_station(brick_no)
         t0 = self.clock.now()
         stages: list[tuple[str, float]] = []
         regrasps = relooks = 0
@@ -294,6 +337,83 @@ class Cell:
                             relooks=relooks, faces_required=cfg.require_faces,
                             top_skipped="; ".join(skipped) or None)
         return rec_b
+
+    # ------------------------------------------------------------------ flow: station
+    def _station_grasp(self, brick: int, stages: list, attempts: list) -> bool:
+        """Pick from the station; a missed grasp opens, goes back to above_pick and tries again
+        (pick_station.grasp_retries times). True when the gripper holds the brick (or cannot tell)."""
+        for k in range(1 + self.grasp_retries):
+            attempts[0] += 1
+            self._stage(brick, "pick", self.arm.station_pick, stages)
+            g = self._stage(brick, "grasp_check", self.arm.grasp_check, stages)
+            if g != "empty":                   # ok, or unknown (on_brick / on_nothing not calibrated)
+                return True
+            rec = LookRecord(0, "grasp", None, False, None, 0.0, 0.0, grasp=attempts[0])
+            self.bus.emit("look", brick, **asdict(rec))
+            self._stage(brick, "release_retry", self.arm.station_release, stages)
+            self.bus.emit("alert", brick, level="warning", kind="grasp_missed",
+                          message=f"grasp {attempts[0]} missed (gripper closed on nothing)"
+                                  + ("; retrying" if k < self.grasp_retries else ""))
+        return False
+
+    def _sort_station(self, brick_no: int) -> BrickRecord:
+        from .bins import BOWL, final_bin, is_unsure
+        t0 = self.clock.now()
+        stages: list[tuple[str, float]] = []
+        looks: list[LookRecord] = []
+        attempts = [0]
+        view, insp = self.station
+        faces = view.faces
+        cfg = self.cfg
+        first, self._first = self._first, None
+
+        def record(verdict: str, reason: str, d: Optional[Decision] = None) -> BrickRecord:
+            return BrickRecord(brick_no, verdict, reason, len(looks), max(0, attempts[0] - 1),
+                               d.max_score if d else None, self.clock.now() - t0, _infer(looks), looks, stages,
+                               one_look_verdict=one_look, face_scores=(d.details.get("face_scores") or {}) if d else {},
+                               relooks=0, faces_required=cfg.require_faces)
+
+        one_look: Optional[str] = None
+        if first is None:                       # nothing taken yet (sort one, or after a missed pick): park first
+            self._stage(brick_no, "park", self.arm.park, stages)
+        rec = self._look(brick_no, view, insp, 1, faces[0], 0, stages, res=first)
+        looks.append(rec)
+        if not rec.present:
+            self.bus.emit("verdict", brick_no, verdict="EMPTY", reason="station empty", max_score=None,
+                          looks_used=0, final=True)
+            return record("EMPTY", "Station empty: nothing to pick")
+        d = self._decide(brick_no, looks, cfg)
+        if rec.score is not None:
+            one_look = self._one_look_verdict(rec)
+        # Second look: unsure after the first, looks left -> pick, turn on the station, park, look again.
+        while (d.verdict in (Verdict.ROTATE, Verdict.RELOOK)
+               or (d.verdict is Verdict.DEFECTIVE and is_unsure(d.max_score, cfg.threshold, cfg.uncertain_margin))) \
+                and len(looks) < cfg.max_looks:
+            if not self._station_grasp(brick_no, stages, attempts):
+                self._stage(brick_no, "park", self.arm.park, stages)
+                return record("ABORTED", f"MISSED PICK: the gripper closed on nothing {attempts[0]} times "
+                                         "(before the turn); operator needed", d)
+            self._stage(brick_no, "turn", lambda: self.arm.station_turn(self.settings.roll_deg), stages)
+            self._stage(brick_no, "park", self.arm.park, stages)
+            k = len(looks)
+            rec = self._look(brick_no, view, insp, k + 1, faces[k % len(faces)], attempts[0], stages)
+            looks.append(rec)
+            if not rec.present:
+                self.bus.emit("verdict", brick_no, verdict="LOST", reason="Brick lost", max_score=None,
+                              looks_used=len(looks), final=True)
+                return record("LOST", "Brick lost: not on the station after the turn (it may lie next to it)", d)
+            d = self._decide(brick_no, looks, cfg)
+        log.info("brick %d | %d look(s) | %s: %s", brick_no, len(looks), d.verdict.value, d.reason)
+        verdict, reason = final_bin(d.verdict.value, d.max_score, d.reason, self.bins, self.cfg.threshold,
+                                    self.cfg.uncertain_margin, self.foreign_score)
+        if not self._station_grasp(brick_no, stages, attempts):
+            self._stage(brick_no, "park", self.arm.park, stages)
+            return record("ABORTED", f"MISSED PICK: the gripper closed on nothing {attempts[0]} times; "
+                                     f"operator needed (the brick was {verdict})", d)
+        self._stage(brick_no, "lift", self.arm.station_lift, stages)
+        self._stage(brick_no, "place", lambda: self.arm.place(BOWL[verdict]), stages)
+        self._stage(brick_no, "park", self.arm.park, stages)
+        return record(verdict, reason, d)
 
     def _next_held(self, at: int, visited: set, face_idx: int, target: Optional[str]) -> Optional[int]:
         """Index of the extra held view to present to next, or None to roll the wrist as usual.

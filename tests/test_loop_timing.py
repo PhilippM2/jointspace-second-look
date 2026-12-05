@@ -50,7 +50,7 @@ def test_summary_says_what_was_not_measured():
 
 def test_every_run_stores_its_loop_timing(tmp_path):
     from secondlook.core.runner import RunOptions, run
-    cfg = load_config("config/cell.yaml")
+    cfg = load_config("tests/fixtures/cell.yaml")
     db = tmp_path / "r.db"
     run(cfg, RunOptions(arm="mock", bricks=2, publish=False, db=str(db), quiet=True, control=False))
     rows = sqlite3.connect(db).execute("SELECT kind, json FROM loop_timing").fetchall()

@@ -10,11 +10,11 @@ import numpy as np
 from ..cli import _load, command
 
 
-def _arm(cfg, mode: str, need_waypoints: bool = False):
+def _arm(cfg, mode: str, need_waypoints: bool = False, read_only: bool = False):
     from .factory import SIM_ROLL_UNITS_PER_DEG, connect_robot, real_roll_units_per_degree
     from .robot_arm import RobotArm
     from .waypoints import Waypoints
-    robot, cal = connect_robot(cfg, mode)
+    robot, cal = connect_robot(cfg, mode, read_only=read_only)
     wp = Waypoints.load(cfg.arm.waypoints, cal, cfg.arm.unit)
     roll = SIM_ROLL_UNITS_PER_DEG if mode == "sim" else real_roll_units_per_degree(cfg.arm.calibration)
     arm = RobotArm(robot, cfg, wp, None, mode, "scripted", roll)
@@ -59,18 +59,12 @@ def add_waypoints(sub: argparse._SubParsersAction) -> None:
             return sim_generate(cfg, a.force)
         if a.wp_cmd == "teach":
             return teach(cfg, a)
+        if a.wp_cmd == "record":
+            return record(cfg, a)
         arm, wp = _arm(cfg, a.arm)
         arm.connect()
         try:
-            if a.wp_cmd == "record":
-                if a.arm == "real":
-                    print("Move the arm to the pose (teleoperate, or by hand with torque off), then press Enter.")
-                    input()
-                q = arm._observe().tolist()                       # noqa: SLF001
-                wp.set(a.name, q, a.note)
-                wp.save()
-                print(f"recorded {a.name} = {np.round(q, 1).tolist()} -> {wp.path}")
-            elif a.wp_cmd == "goto":
+            if a.wp_cmd == "goto":
                 arm.go(a.name, speed_scale=a.speed)
                 print(f"at {a.name}: measured {np.round(arm.measured, 1).tolist()}")
             elif a.wp_cmd == "play":
@@ -118,6 +112,27 @@ def sim_generate(cfg, force: bool) -> int:
         print(f"{name:11s} {np.round(u, 1).tolist()}  residual {err * 1000:.1f} mm")
     wp.save()
     print(f"saved {wp.path} (calibration sim:so101)")
+    return 0
+
+
+def record(cfg, a: argparse.Namespace, arm=None, wait=input) -> int:
+    """`waypoints record`: read the pose of a hand-posed arm. On the real arm the follower is opened read-only
+    (the driver's leader role): torque stays OFF the whole time, so the arm can be posed by hand."""
+    real = a.arm == "real"
+    if arm is None:
+        arm, _ = _arm(cfg, a.arm, read_only=real)
+    if real:
+        print("Torque stays OFF (read-only connection): support the arm, it is limp.")
+    arm.connect()
+    try:
+        if real:
+            wait("Pose the arm by hand, then press Enter to record. ")
+        q = arm._observe().tolist()                           # noqa: SLF001
+        arm.wp.set(a.name, q, a.note)
+        arm.wp.save()
+        print(f"recorded {a.name} = {np.round(q, 1).tolist()} -> {arm.wp.path}")
+    finally:
+        arm.robot.disconnect()                                # read-only: never enables torque on the way out
     return 0
 
 
@@ -318,7 +333,7 @@ def add_relax(sub: argparse._SubParsersAction) -> None:
         arm, _ = _arm(cfg, a.arm)
         arm.connect()
         print("REMINDER: a software stop is not a physical emergency stop.")
-        arm.relax()
+        arm.relax()                                       # says where the arm really is before torque goes off
         if a.arm == "real":
             arm.robot.disconnect()
         return 0

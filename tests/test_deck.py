@@ -10,7 +10,7 @@ from secondlook.core.runner import RunOptions
 from secondlook.eval.deck import SLIDES, build_deck, codec
 from secondlook.eval.report import build_report
 from secondlook.eval.trials import eval_sort
-from tests.cell_l2 import CELL  # config/cell.yaml at ladder level L2 (the shipped file starts at L0)
+from tests.cell_l2 import CELL  # tests/fixtures/cell.yaml at ladder level L2 (the shipped file starts at L0)
 
 
 @pytest.fixture(scope="module")

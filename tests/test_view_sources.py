@@ -14,7 +14,7 @@ import yaml
 from secondlook.core.config import parse_config
 from secondlook.vision import frames as F
 from secondlook.vision.factory import open_view_source
-from tests.cell_l2 import CELL  # config/cell.yaml at ladder level L2 (the shipped file starts at L0)
+from tests.cell_l2 import CELL  # tests/fixtures/cell.yaml at ladder level L2 (the shipped file starts at L0)
 
 
 def cfg_for(flow="direct", pick="scripted", drop_top_camera=False, spelled="camera", policy_cams=("top", "wrist")):

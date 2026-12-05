@@ -138,6 +138,12 @@ def add_inspect(sub: argparse._SubParsersAction) -> None:
                         print(f"   placement recommendation for view {a.view}: {use} on {best.device} "
                               f"({best.device_name}, p95 {best.p95_ms:.1f} ms, {best.mode}); set views[{a.view}].device "
                               f"and .precision in {cfg.path}")
+                elif step == "wiggle-check" and getattr(pl.v, "when", None) == "before_pick":
+                    meta = json.loads(meta_p.read_text())    # the brick lies still on the station: no re-look wiggle
+                    meta["wiggle_check"] = {"verdict": "NOT USED: the view looks at the brick lying still "
+                                                       "(before_pick); there is no wrist wiggle"}
+                    meta_p.write_text(json.dumps(meta, indent=2))
+                    print(f"   {meta['wiggle_check']['verdict']}")
                 elif step == "wiggle-check":
                     from .calibrate import wiggle_check
                     prec = pl.v.precision if (pl.v.precision != "INT8" or

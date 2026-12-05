@@ -6,7 +6,7 @@ import pytest
 
 from secondlook.core.config import load_config
 from secondlook.core.runner import RunOptions, caught, run
-from tests.cell_l2 import CELL  # config/cell.yaml at ladder level L2 (the shipped file starts at L0)
+from tests.cell_l2 import CELL  # tests/fixtures/cell.yaml at ladder level L2 (the shipped file starts at L0)
 
 # (rule, views, max_looks, require_faces, defects caught of 129). legacy_max = BUILD_SPEC 4.2 seed table.
 ROWS = [

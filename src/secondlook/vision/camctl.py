@@ -39,6 +39,32 @@ class Control:
     default: Optional[int] = None
     inactive: bool = False
     menu: dict[int, str] = field(default_factory=dict)
+    step: int = 1
+
+
+def snap(c: Optional[Control], value: int) -> int:
+    """`value` clamped to the control's range and rounded to its v4l2 step (min + k*step). A driver rounds a
+    value that is off the step itself (white_balance_temperature 4187 -> 4190), so write the rounded one."""
+    v = int(value)
+    if c is None:
+        return v
+    if c.min is not None:
+        v = max(c.min, v)
+    if c.max is not None:
+        v = min(c.max, v)
+    if c.step > 1:
+        base = c.min if c.min is not None else 0
+        v = base + int(round((v - base) / c.step)) * c.step
+        if c.max is not None and v > c.max:
+            v -= c.step
+    return v
+
+
+def matches(c: Optional[Control], want: int, got: Optional[int]) -> bool:
+    """Read-back check: equal, or within one step of the control (the driver's own rounding)."""
+    if got is None:
+        return False
+    return abs(int(got) - int(want)) <= (c.step if c is not None else 0)
 
 
 class V4L2Error(RuntimeError):
@@ -64,7 +90,8 @@ def parse_controls(text: str) -> dict[str, Control]:
             kv = dict(re.findall(r"(\w+)=(-?\d+)", rest))
             c = Control(name, kind, int(kv["value"]) if "value" in kv else None,
                         int(kv["min"]) if "min" in kv else None, int(kv["max"]) if "max" in kv else None,
-                        int(kv["default"]) if "default" in kv else None, "inactive" in rest)
+                        int(kv["default"]) if "default" in kv else None, "inactive" in rest,
+                        step=max(1, int(kv["step"])) if "step" in kv else 1)
             out[name] = c
             last = c
             continue
@@ -136,11 +163,7 @@ def plan_lock(ctrls: dict[str, Control], wanted: dict[str, Optional[int]]) -> tu
         if value is None:
             missing.append(logical)
             continue
-        if c.min is not None:
-            value = max(c.min, value)
-        if c.max is not None:
-            value = min(c.max, value)
-        plan[name] = int(value)
+        plan[name] = snap(c, value)
     return plan, missing
 
 
@@ -149,7 +172,7 @@ def lock(device: str, wanted: Optional[dict[str, Optional[int]]] = None) -> Lock
     plan, missing = plan_lock(ctrls, wanted or {})
     set_controls(device, plan)
     got = get_controls(device, list(plan))
-    mism = {k: (v, got.get(k)) for k, v in plan.items() if got.get(k) != v}
+    mism = {k: (v, got.get(k)) for k, v in plan.items() if not matches(ctrls.get(k), v, got.get(k))}
     return LockResult(plan, got, missing, mism)
 
 
@@ -158,10 +181,10 @@ def apply(device: str, controls: dict[str, int]) -> dict[str, tuple[int, Optiona
     if not controls:
         return {}
     ctrls = list_controls(device)
-    present = {k: v for k, v in controls.items() if k in ctrls}
+    present = {k: snap(ctrls[k], v) for k, v in controls.items() if k in ctrls}
     set_controls(device, present)
     got = get_controls(device, list(present))
-    return {k: (v, got.get(k)) for k, v in present.items() if got.get(k) != v}
+    return {k: (v, got.get(k)) for k, v in present.items() if not matches(ctrls[k], v, got.get(k))}
 
 
 def device_info(device: str) -> dict[str, str]:
