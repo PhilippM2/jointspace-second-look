@@ -7,6 +7,8 @@
 #   sudo udevadm trigger --subsystem-match=powercap --action=add
 # Undo: sudo rm /etc/udev/rules.d/60-secondlook-rapl.rules, then reboot (or chmod 0400 the files again).
 #
-# Covers every RAPL zone and subzone: intel-rapl:0 (package), intel-rapl:0:N, intel-rapl:1, intel-rapl-mmio:*.
+# Covers every RAPL zone and subzone: intel-rapl:0 (package), intel-rapl:0:N, intel-rapl:1, intel-rapl-mmio:N.
+# KERNEL=="intel-rapl*:*" leaves out the two control types (intel-rapl, intel-rapl-mmio), which have no
+# energy_uj: matching them only made chmod fail and log a warning in the journal.
 # Only energy_uj is opened up; limits and constraints stay root-writable as before.
-ACTION=="add", SUBSYSTEM=="powercap", KERNEL=="intel-rapl*", RUN+="/bin/chmod 0444 /sys%p/energy_uj"
+ACTION=="add", SUBSYSTEM=="powercap", KERNEL=="intel-rapl*:*", RUN+="/bin/chmod 0444 /sys%p/energy_uj"

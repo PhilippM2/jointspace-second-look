@@ -180,7 +180,7 @@ def test_udev_rule_opens_only_energy_uj_of_every_rapl_zone():
     rule = [ln for ln in open("scripts/udev/60-secondlook-rapl.rules") if ln.strip() and not ln.startswith("#")]
     assert len(rule) == 1
     r = rule[0]
-    assert 'SUBSYSTEM=="powercap"' in r and 'KERNEL=="intel-rapl*"' in r and 'ACTION=="add"' in r
+    assert 'SUBSYSTEM=="powercap"' in r and 'KERNEL=="intel-rapl*:*"' in r and 'ACTION=="add"' in r
     assert 'RUN+="/bin/chmod 0444 /sys%p/energy_uj"' in r
     assert "sudo" not in r
 
@@ -270,3 +270,15 @@ def test_milestone_energy_below_noise_is_not_a_number(tmp_path):
     snap = M.snapshot(db)
     assert snap["energy"] is None and "below idle noise" in snap["not_measured"]["energy"]
     assert "total 37 J" in snap["not_measured"]["energy"]
+
+
+def test_udev_pattern_matches_zones_not_the_control_types():
+    """udev KERNEL matching is shell-glob style: check it against this kind of machine's powercap names."""
+    import fnmatch
+    import re
+    rule = next(ln for ln in open("scripts/udev/60-secondlook-rapl.rules") if ln.startswith("ACTION"))
+    pat = re.search(r'KERNEL=="([^"]+)"', rule).group(1)
+    zones = ["intel-rapl:0", "intel-rapl:0:0", "intel-rapl:0:1", "intel-rapl:0:2", "intel-rapl:1",
+             "intel-rapl-mmio:0", "intel-rapl-mmio:0:0"]
+    assert all(fnmatch.fnmatchcase(z, pat) for z in zones)
+    assert not any(fnmatch.fnmatchcase(c, pat) for c in ("intel-rapl", "intel-rapl-mmio"))
