@@ -40,7 +40,7 @@ function DevCard({ d, s, meta, bench }: { d: { k: string; l: string; c: string }
     { l: "Median latency", v: lats.length ? `${median(lats)!.toFixed(0)} ms` : "—" },
     { l: "p99", v: lats.length ? `${pq(lats, 0.99)!.toFixed(0)} ms` : "—" },
     { l: "Energy / inference", v: e ? `${(e.energy_j * 1000).toFixed(0)} mJ` : NM },
-    { l: "Temperature", v: x?.temp_c !== null && x?.temp_c !== undefined ? `${x.temp_c.toFixed(0)} °C` : NM },
+    { l: x?.temp_src && x.temp_src !== "sensor" ? `Temperature · ${x.temp_src}` : "Temperature", v: x?.temp_c !== null && x?.temp_c !== undefined ? `${x.temp_c.toFixed(0)} °C` : NM },
   ];
   return (
     <section className="card">
@@ -49,7 +49,7 @@ function DevCard({ d, s, meta, bench }: { d: { k: string; l: string; c: string }
       <div className="row" style={{ gap: 14, alignItems: "center" }}>
         <Ring v={x?.busy} color={d.c} ours={x?.ours} other={x?.other} />
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px 12px", flex: 1, minWidth: 0 }}>
-          {cells.map((c) => <div key={c.l} style={{ minWidth: 0 }}><div className="muted" style={{ fontSize: 10.5, whiteSpace: "nowrap" }}>{c.l}</div><div className="mono" style={{ fontSize: c.v === NM ? 11 : 16, color: c.v === "—" || c.v === NM ? "var(--faint)" : "var(--text)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.v}</div></div>)}
+          {cells.map((c) => <div key={c.l} style={{ minWidth: 0 }}><div className="muted" title={c.l} style={{ fontSize: 10.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.l}</div><div className="mono" style={{ fontSize: c.v === NM ? 11 : 16, color: c.v === "—" || c.v === NM ? "var(--faint)" : "var(--text)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.v}</div></div>)}
         </div>
       </div>
       <div style={{ marginTop: 6 }}><SplitBar d={x} color={d.c} /></div>

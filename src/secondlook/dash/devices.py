@@ -6,7 +6,8 @@ System counters are used where a normal user can read them (no sudo, ever):
   iGPU busy     amdgpu gpu_busy_percent (AMD). Intel xe: 1 - idle (RC6) residency of the render/compute GT
                 (tile*/gt*/gtidle/idle_residency_ms); Intel i915: the same from gt/gt*/rc6_residency_ms.
                 Both are world-readable. Only without them is the perf PMU (root) the remaining source.
-  iGPU temp     hwmon amdgpu. Intel iGPUs have no separate sensor (they share the package temperature)
+  iGPU temp     hwmon amdgpu. Intel iGPUs have no own sensor: the CPU package temperature is shown instead,
+                labelled temp_src = SHARED_TEMP ("CPU package (shared with iGPU)")
   NPU busy      intel_vpu npu_busy_time_us (accel device)
   NPU temp      no sensor
 Where no counter is readable, the busy share is derived from our own inference: the summed latency of the
@@ -28,6 +29,7 @@ from typing import Optional
 
 SYS = Path("/sys")
 CPU_HWMON = ("coretemp", "k10temp", "zenpower", "cpu_thermal")
+SHARED_TEMP = "CPU package (shared with iGPU)"
 
 
 def _read(p: Path) -> Optional[str]:
@@ -208,7 +210,8 @@ class DeviceSampler:
         other = round(max(0.0, busy - (ours or 0.0)), 3) if src == "system" and busy is not None else None
         return {"busy": busy, "busy_src": src, "busy_why": busy_why if src in ("ours", "none") else "",
                 "ours": ours, "other": other,
-                "temp_c": temp, "temp_why": "" if temp is not None else temp_why}
+                "temp_c": temp, "temp_why": "" if temp is not None else temp_why,
+                "temp_src": "sensor" if temp is not None else ""}
 
     def sample(self) -> dict:
         now = self.clock()
@@ -234,6 +237,9 @@ class DeviceSampler:
                 out["GPU"] = self._entry("GPU", None, "", None,
                                          "Intel iGPU has no own sensor" if self.gpu_driver else "no iGPU sensor",
                                          why, now)
+            if self.gpu_driver in ("i915", "xe") and out["GPU"]["temp_c"] is None and out["CPU"]["temp_c"] is not None:
+                # one die: the iGPU sits in the CPU package and has no sensor of its own
+                out["GPU"].update(temp_c=out["CPU"]["temp_c"], temp_src=SHARED_TEMP, temp_why="")
             n = self._npu_share(now)
             if self.npu_busy is not None:
                 out["NPU"] = self._entry("NPU", n, "system" if n is not None else "pending", None,

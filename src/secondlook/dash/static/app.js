@@ -186,12 +186,12 @@ function renderDevices() {
     const busy = e.busy != null ? `${Math.round(e.busy * 100)}%` : null;
     const tip = [e.busy_src === "system" ? `busy: system counter${e.busy_how ? ` (${e.busy_how})` : ""}` : e.busy_src === "ours"
       ? `busy: our inference only (${e.busy_why || "no readable counter"})` : `busy: ${e.busy_why || "first sample pending"}`,
-      e.temp_c != null ? "temperature: hwmon sensor" : `temperature: ${e.temp_why || "no sensor"}`].join(" · ");
+      e.temp_c != null ? `temperature: ${e.temp_src && e.temp_src !== "sensor" ? e.temp_src : "hwmon sensor"}` : `temperature: ${e.temp_why || "no sensor"}`].join(" · ");
     if (busy == null && e.temp_c == null) {
       return `<span class="d" title="${esc(tip)}">${name}</span><span class="nm span2" title="${esc(tip)}">${e.busy_src === "pending" ? "…" : NM}</span>`;
     }
     const b = busy == null ? `<span class="nm">busy ${NM}</span>` : e.busy_src === "ours" ? `${busy} <span class="src">ours</span>` : busy;
-    const t = e.temp_c != null ? `${Math.round(e.temp_c)}°C` : `<span class="nm">temp ${NM}</span>`;
+    const t = e.temp_c != null ? `${Math.round(e.temp_c)}°C${e.temp_src && e.temp_src !== "sensor" ? ' <span class="src">CPU pkg, shared</span>' : ""}` : `<span class="nm">temp ${NM}</span>`;
     return `<span class="d" title="${esc(tip)}">${name}</span><span title="${esc(tip)}">${b}</span><span title="${esc(tip)}">${t}</span>`;
   };
   $("devs").innerHTML = row("CPU", d.CPU) + row(gpuName, d.GPU) + row("NPU", d.NPU);

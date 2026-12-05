@@ -38,7 +38,7 @@ def test_system_counters_amd_igpu_and_npu(tmp_path):
     t[0] = 1.0
     d = ds.sample()
     cpu = {k: v for k, v in d["CPU"].items() if k not in ("ours", "other")}
-    assert cpu == {"busy": 0.75, "busy_src": "system", "busy_why": "", "temp_c": 61.2, "temp_why": ""}
+    assert cpu == {"busy": 0.75, "busy_src": "system", "busy_why": "", "temp_c": 61.2, "temp_why": "", "temp_src": "sensor"}
     assert 0 <= d["CPU"]["ours"] <= 0.75 and d["CPU"]["other"] == round(0.75 - d["CPU"]["ours"], 3)
     assert d["GPU"]["ours"] == 0.0 and d["GPU"]["other"] == 0.37          # nothing of ours on the iGPU: all other programs
     assert d["GPU"]["busy"] == 0.37 and d["GPU"]["busy_src"] == "system" and d["GPU"]["temp_c"] == 48.0
@@ -57,7 +57,7 @@ def test_intel_igpu_falls_back_to_our_inference_and_says_so(tmp_path):
     d = ds.sample()
     g = d["GPU"]
     assert g["busy"] == 0.2 and g["busy_src"] == "ours" and "perf PMU, root" in g["busy_why"]
-    assert g["temp_c"] is None and "no own sensor" in g["temp_why"]
+    assert g["temp_c"] == 61.2 and g["temp_src"] == "CPU package (shared with iGPU)"   # k10temp in the fake
     assert d["NPU"]["busy"] is None and d["NPU"]["busy_src"] == "none"              # nothing of ours runs there
 
 
@@ -145,3 +145,25 @@ def test_intel_i915_busy_from_rc6_residency(tmp_path):
     t[0], _ = 12.0, (gt / "rc6_residency_ms").write_text("500\n")   # idle 0.5 s of 2 s -> 75 %
     g = ds.sample()["GPU"]
     assert g["busy"] == 0.75 and g["busy_src"] == "system"
+
+
+def test_intel_igpu_temperature_is_the_cpu_package_labelled_shared(tmp_path):
+    s, stat = fake_sys(tmp_path, igpu="xe", npu=False)
+    d = DeviceSampler(s, stat).sample()
+    assert d["CPU"]["temp_c"] == 61.2 and d["CPU"]["temp_src"] == "sensor"
+    assert d["GPU"]["temp_c"] == 61.2 and d["GPU"]["temp_src"] == "CPU package (shared with iGPU)"
+    assert d["GPU"]["temp_why"] == ""
+
+
+def test_intel_igpu_without_cpu_sensor_stays_not_measured(tmp_path):
+    s, stat = fake_sys(tmp_path, igpu="xe", npu=False)
+    for h in (s / "class" / "hwmon").iterdir():
+        (h / "temp1_input").unlink()
+    g = DeviceSampler(s, stat).sample()["GPU"]
+    assert g["temp_c"] is None and g["temp_src"] == "" and "no own sensor" in g["temp_why"]
+
+
+def test_amd_igpu_keeps_its_own_sensor(tmp_path):
+    s, stat = fake_sys(tmp_path, igpu="amdgpu")
+    g = DeviceSampler(s, stat).sample()["GPU"]
+    assert g["temp_c"] == 48.0 and g["temp_src"] == "sensor"
