@@ -1,0 +1,10 @@
+# Anomaly detection venv (separate from Physical AI Studio / LeRobot).
+# Install:  pip install -r requirements-anomaly.txt
+# Then swap OpenCV to the GUI build (anomalib pulls the headless one, which has no imshow):
+#   pip uninstall -y opencv-python-headless opencv-python && pip install opencv-python
+anomalib[cpu,openvino]==2.7.0   # torch/torchvision + openvino, onnx, onnxscript, nncf
+openvino>=2025.0
+pyyaml
+numpy
+# optional: RealSense via SDK instead of UVC/OpenCV
+# pyrealsense2

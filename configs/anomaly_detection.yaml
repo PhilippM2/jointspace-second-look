@@ -1,0 +1,93 @@
+# Anomaly detection (Anomalib 2.7 + OpenVINO) for the 3-camera inspection spot.
+# All paths are relative to the repo root.
+#
+# Workflow:
+#   python -m detection.capture   --config configs/anomaly_detection.yaml
+#   python -m detection.train     --config configs/anomaly_detection.yaml
+#   python -m detection.infer     --config configs/anomaly_detection.yaml
+#   python -m benchmarks.anomaly_latency --config configs/anomaly_detection.yaml
+
+data_root: data/anomaly          # -> data/anomaly/<cam>/{good,defect,raw}/  (git-ignored)
+weights_root: weights/anomaly    # -> weights/anomaly/<cam>/model.xml        (git-ignored)
+image_size: [256, 256]           # static model input (needed for NPU)
+
+# ---------------------------------------------------------------------------
+# Cameras
+#   backend: opencv | realsense | replay | mock
+#     opencv    : source = device index (0,1,..) or path (/dev/video4)
+#     realsense : source = serial number string (needs pyrealsense2), RGB only
+#     replay    : source = folder with images (loops); for tests without hardware
+#     mock      : synthetic frames (brick on a plate); for tests without hardware
+#   roi: [x, y, w, h] crop around the taped inspection spot (null = full frame).
+#        Use the preview in detection.capture to find it ("r" key prints help).
+#   exposure / white_balance / focus: locked where the driver allows it,
+#        so lighting changes between frames do not look like defects.
+# ---------------------------------------------------------------------------
+cameras:
+  ext_left:
+    backend: opencv
+    source: 0
+    width: 1280
+    height: 720
+    fps: 30
+    roi: null
+    exposure: {auto: false, value: -6}        # DSHOW: log2 seconds (-6 ~ 1/64 s); V4L2: 1..5000
+    white_balance: {auto: false, temperature: 4600}
+    focus: {auto: false, value: 0}
+  ext_right:
+    backend: opencv
+    source: 1
+    width: 1280
+    height: 720
+    fps: 30
+    roi: null
+    exposure: {auto: false, value: -6}
+    white_balance: {auto: false, temperature: 4600}
+    focus: {auto: false, value: 0}
+  wrist:
+    # SO-101 wrist camera. Only valid at the fixed inspection pose of the arm
+    # (move arm there before capture / inference).
+    backend: opencv
+    source: 2
+    width: 640
+    height: 480
+    fps: 30
+    roi: null
+    exposure: {auto: false, value: -6}
+    white_balance: {auto: false, temperature: 4600}
+    focus: {auto: false, value: 0}
+
+# ---------------------------------------------------------------------------
+# Training (one model per camera)
+# ---------------------------------------------------------------------------
+training:
+  model: padim                 # padim (fast, default) | patchcore (often better, slower)
+  backbone: null               # null = model default (padim: resnet18, patchcore: wide_resnet50_2)
+  train_batch_size: 16
+  eval_batch_size: 16
+  num_workers: 0               # 0 is safest on Windows
+  accelerator: auto            # auto | cpu | gpu
+  compression: FP16            # FP32 | FP16 | INT8_PTQ  (INT8 uses the training data for calibration)
+  cameras: null                # null = all cameras above, or e.g. [ext_left, wrist]
+
+# ---------------------------------------------------------------------------
+# Inference
+# ---------------------------------------------------------------------------
+inference:
+  device: CPU                  # CPU | GPU | NPU | AUTO  (falls back to CPU if missing)
+  devices: {}                  # optional per-camera override, e.g. {wrist: NPU, ext_left: GPU}
+  fusion: any                  # any: defect if ANY camera > threshold | mean: mean score > threshold
+  thresholds:                  # on Anomalib's normalized score (0..1, model threshold = 0.5)
+    ext_left: 0.5
+    ext_right: 0.5
+    wrist: 0.5
+  heatmap_threshold: 0.5       # pixel threshold for the defect region / bbox
+
+# ---------------------------------------------------------------------------
+# Benchmark
+# ---------------------------------------------------------------------------
+benchmark:
+  devices: [CPU, GPU, NPU]
+  warmup: 10
+  iterations: 100
+  out_csv: benchmarks/results/anomaly_latency.csv   # git-ignored
