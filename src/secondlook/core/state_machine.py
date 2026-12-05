@@ -67,7 +67,8 @@ class BrickRecord:
     face_scores: dict = field(default_factory=dict)   # {face: {median, n, scores}} used by the verdict
     relooks: int = 0                         # extra looks of an already-seen face
     energy_j: Optional[float] = None         # package energy over the cycle (None: not measured)
-    energy_net_j: Optional[float] = None     # minus the idle baseline power x cycle time
+    energy_net_j: Optional[float] = None     # minus the idle baseline power x cycle time (raw: may be < 0)
+    energy_noise_j: Optional[float] = None   # idle noise over the cycle: a net below it reads "below idle noise"
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

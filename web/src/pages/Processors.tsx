@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { getJSON, useLive, type Brick, type State } from "../live";
-import { Card, Empty, PageHead, NM, SplitBar } from "../ui";
+import { Card, Empty, PageHead, NM, SplitBar, energyText, BELOW_NOISE } from "../ui";
 import { DEVS, runsOn } from "./CommandCenter";
 import { stageLabel } from "../components/decision";
 
@@ -119,7 +119,9 @@ export default function Processors() {
   }, []);
   const rows: any[] = bench?.rows || [];
   const b = s?.bricks?.[0] ?? null;
-  const en = (s?.bricks || []).map((x) => x.energy_net_j).filter((v): v is number => v !== null && v !== undefined);
+  const sorted = (s?.bricks || []).filter((x) => x.verdict !== "ABORTED" && x.verdict !== "LOST");
+  const en = sorted.map((x) => x.energy_j).filter((v): v is number => v !== null && v !== undefined);   // total per brick
+  const et = energyText(s?.kpis?.energy);
   const byModel = useMemo(() => {
     const m: Record<string, any[]> = {};
     rows.filter((r) => r.mode === "single").forEach((r) => (m[`${r.view} · ${r.precision}`] ??= []).push(r));
@@ -147,11 +149,12 @@ export default function Processors() {
           })}<div className="faint" style={{ fontSize: 10 }}>Latest benchmark session; each model scaled to its slowest device.</div></div>
         )}
       </Card>
-      <Card title="Energy per brick" meta="net of idle">
+      <Card title="Energy per brick" meta="total · net of idle">
         {!en.length ? <Empty>{`${NM}${s?.kpis?.energy?.why ? `: ${s.kpis.energy.why}` : s?.run?.run_id ? "" : ": no run"}`}</Empty> : (
           <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-            <div className="mono" style={{ fontSize: 26, fontWeight: 600 }}>{median(en)!.toFixed(0)} J</div>
-            <div className="muted" style={{ fontSize: 11 }}>median of {en.length} bricks{s?.kpis?.energy?.baseline_w ? ` · idle baseline ${s.kpis.energy.baseline_w.toFixed(1)} W` : ""}</div>
+            <div className="row" style={{ alignItems: "baseline", gap: 10 }}><span className="mono" style={{ fontSize: 26, fontWeight: 600 }}>{median(en)!.toFixed(0)} J</span><span className="muted" style={{ fontSize: 11 }}>total</span>
+              <span className="mono" style={{ fontSize: 13, color: s?.kpis?.energy?.net_below_noise ? "var(--faint)" : undefined }} title={s?.kpis?.energy?.median_noise_j ? `idle noise ±${s.kpis.energy.median_noise_j.toFixed(0)} J per brick` : ""}>{et.net}</span></div>
+            <div className="muted" style={{ fontSize: 11 }}>median of {en.length} brick{en.length === 1 ? "" : "s"}{s?.kpis?.energy?.baseline_w ? ` · idle baseline ${s.kpis.energy.baseline_w.toFixed(1)} W` : ""}{s?.kpis?.energy?.n_below_noise ? ` · ${s.kpis.energy.n_below_noise} ${BELOW_NOISE}` : ""}</div>
             <div style={{ flex: 1, minHeight: 0, marginTop: 6 }}><Hist vals={en} unit="J" /></div>
           </div>
         )}

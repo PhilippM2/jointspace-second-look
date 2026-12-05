@@ -114,6 +114,7 @@ MIGRATIONS = {   # columns added after the first schema; added to existing datab
                    "power_w": "REAL", "samples_json": "TEXT"},
     "looks": {"raw_score": "REAL", "skipped": "TEXT"},
     "bricks": {"face_scores": "TEXT", "relooks": "INTEGER", "energy_j": "REAL", "energy_net_j": "REAL",
+               "energy_noise_j": "REAL",
                "distractor": "TEXT",           # superseded by scenario + scene_note; kept for older databases
                "scenario": "TEXT", "scene_note": "TEXT", "faces_required": "INTEGER", "top_skipped": "TEXT"},
     "policy_trials": {"distractor": "TEXT", "scenario": "TEXT", "scene_note": "TEXT"},
@@ -263,14 +264,14 @@ class DbWriter:
                 "INSERT OR REPLACE INTO bricks (run_id, brick, t_wall, verdict, reason, looks_used, regrasps, "
                 "max_score, cycle_s, infer_ms_total, truth_defective, truth_face, brick_id, position_cell, "
                 "seen_position, one_look_verdict, face_scores, relooks, energy_j, energy_net_j, scenario, "
-                "scene_note, faces_required, top_skipped) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "scene_note, faces_required, top_skipped, energy_noise_j) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (ev.run_id, d["brick"], ev.t_wall, d["verdict"], d["reason"], d["looks_used"], d["regrasps"],
                  d.get("max_score"), d["cycle_s"], d["infer_ms_total"], _b(d.get("truth_defective")),
                  d.get("truth_face"), d.get("brick_id"), d.get("position_cell"), _b(d.get("seen_position")),
                  d.get("one_look_verdict"), _j(d.get("face_scores")), d.get("relooks"), d.get("energy_j"),
                  d.get("energy_net_j"), d.get("scenario"), d.get("scene_note"), d.get("faces_required"),
-                 d.get("top_skipped")))
+                 d.get("top_skipped"), d.get("energy_noise_j")))
             for lk in d.get("looks", []):
                 con.execute(
                     "INSERT OR REPLACE INTO looks (run_id, brick, idx, view, face, present, score, latency_ms, "

@@ -199,9 +199,10 @@ function renderDevices() {
 
 // Package energy per brick, net of the idle baseline (RAPL). "not measured" with the reason otherwise.
 function energyKpi(e, any, kpi) {
-  if (e.median_net_j != null) {
-    return kpi("Energy / brick", `${e.median_net_j.toFixed(0)} J`,
-      `median net · idle ${e.baseline_w != null ? e.baseline_w.toFixed(1) + " W" : "?"}`);
+  if (e.median_gross_j != null) {          // total always; net only when above the idle noise, never negative
+    const net = e.median_net_j != null ? `net ${e.median_net_j.toFixed(0)} J` : e.net_below_noise ? "net below idle noise" : "net not measured";
+    return kpi("Energy / brick", `${e.median_gross_j.toFixed(0)} J`,
+      `total · ${net} · idle ${e.baseline_w != null ? e.baseline_w.toFixed(1) + " W" : "?"}`);
   }
   const why = e.why || "";
   const short = /root only/.test(why) ? "RAPL is root-only" : /simulated time/.test(why) ? "simulated time"

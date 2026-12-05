@@ -203,21 +203,27 @@ def bench_charts(con: Any, out: Path, bench: list[dict], bricks: list[dict], run
         fig, ax = plt.subplots()
         x = [b["brick"] for b in eb]
         ax.bar(x, [b["energy_j"] for b in eb], color=S1, width=0.7, label="gross")
-        net = [b.get("energy_net_j") for b in eb]
+        from ..core.energy import BELOW_NOISE, net_shown
+        shown = [net_shown(b.get("energy_net_j"), b.get("energy_noise_j")) for b in eb]
+        net = [v for v, _ in shown]
         if any(v is not None for v in net):
             ax.bar(x, [v or 0 for v in net], color=S2, width=0.4, label="net of idle")
+        for xi, (v, below) in zip(x, shown):          # never a negative bar: say it is in the idle noise
+            if below:
+                ax.text(xi, 0, BELOW_NOISE, rotation=90, ha="center", va="bottom", fontsize=7, color=INK)
         g = statistics.median(b["energy_j"] for b in eb)
         ax.axhline(g, color=INK, lw=1, ls="--")
         ax.text(x[-1], g, f" median {g:.0f} J", va="bottom", ha="right", fontsize=9, color=INK)
         ax.set_xlabel("brick")
-        ax.set_ylabel("J per brick (RAPL package)")
+        ax.set_ylabel("J per brick (RAPL package): total, net of idle")
         ax.legend(loc="upper left")
         ax.grid(axis="x", visible=False)
         ax.set_title("Energy per brick")
         run_host = run["host"] if run is not None and "host" in run.keys() else None
         _badge(fig, "MOCK DATA" if mock else source_label({run_host}, event_host))
         charts.append(_save(fig, out, "16_energy_per_brick", {"bricks": [{"brick": b["brick"], "energy_j":
-                            b["energy_j"], "energy_net_j": b.get("energy_net_j")} for b in eb]}))
+                            b["energy_j"], "energy_net_j": v, "net_below_noise": below}
+                            for b, (v, below) in zip(eb, shown)]}))
     else:
         why = (run["energy_note"] if run is not None and "energy_note" in run.keys() and run["energy_note"]
                else energy_why())

@@ -89,9 +89,13 @@ def snapshot(db: str) -> dict[str, Any]:
         bs = _rows(con, "SELECT * FROM bricks WHERE run_id=? AND verdict NOT IN ('ABORTED','LOST')", (rid,))
         cyc = [b["cycle_s"] for b in bs if b["cycle_s"] is not None]
         out["cycle"] = {"median_s": statistics.median(cyc), "n": len(cyc)} if cyc else None
-        en = [b["energy_net_j"] for b in bs if b.get("energy_net_j") is not None]
-        if en:
-            out["energy"] = {"median_net_j": statistics.median(en), "n": len(en)}
+        from ..core.energy import summarize
+        es = summarize(bs)
+        if es["median_net_j"] is not None:
+            out["energy"] = {"median_net_j": es["median_net_j"], "median_gross_j": es["median_gross_j"], "n": es["n"]}
+        elif es["net_below_noise"]:
+            why["energy"] = (f"net energy below idle noise in run {rid} (total {es['median_gross_j']:.0f} J per brick)"
+                             if es["median_gross_j"] is not None else f"net energy below idle noise in run {rid}")
         else:
             why["energy"] = f"not measured in run {rid}: {run.get('energy_note') or 'no energy counter readable'}"
         lt = next(iter(_rows(con, "SELECT json FROM loop_timing WHERE kind='run' AND run_id=? ORDER BY id DESC LIMIT 1",

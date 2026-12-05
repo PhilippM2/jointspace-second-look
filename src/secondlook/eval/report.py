@@ -167,15 +167,20 @@ def energy_summary(bricks: list[dict], run: Any) -> str:
     keys = run.keys() if hasattr(run, "keys") else []
     note = run["energy_note"] if "energy_note" in keys else None
     base = run["energy_baseline_w"] if "energy_baseline_w" in keys else None
-    net = sorted(b["energy_net_j"] for b in bricks if b.get("verdict") not in ("ABORTED", "LOST") and b.get("energy_net_j") is not None)
-    gross = sorted(b["energy_j"] for b in bricks if b.get("verdict") not in ("ABORTED", "LOST") and b.get("energy_j") is not None)
-    if not net:
+    from ..core.energy import BELOW_NOISE, summarize
+    es = summarize([dict(b) for b in bricks])
+    if es["median_gross_j"] is None:
         return "not measured" + (f" ({note})" if note else "")
-    med = net[len(net) // 2] if len(net) % 2 else (net[len(net) // 2 - 1] + net[len(net) // 2]) / 2
-    gmed = gross[len(gross) // 2] if gross else None
     bl = f"the {base:.1f} W idle baseline" if base is not None else "the idle baseline"
-    gr = f" (gross {gmed:.0f} J)" if gmed is not None else ""
-    return f"median {med:.0f} J net of {bl}{gr}, {len(net)} bricks, RAPL package"
+    tot = f"total {es['median_gross_j']:.0f} J"
+    if es["median_net_j"] is not None:
+        net = f"{es['median_net_j']:.0f} J net of {bl}"
+    elif es["net_below_noise"]:
+        nz = f", noise {es['median_noise_j']:.0f} J" if es["median_noise_j"] is not None else ""
+        net = f"net of {bl} {BELOW_NOISE}{nz}"
+    else:
+        net = "net not measured (no idle baseline)"
+    return f"median {tot}; {net}; {es['n_gross']} bricks, RAPL package"
 
 
 def build_report(db: str, out_dir: str, run_id: Optional[str] = None, cfg: Any = None) -> Path:

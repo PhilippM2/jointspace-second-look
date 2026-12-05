@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowRight, Mic } from "lucide-react";
 import { control, getJSON, ladderPath, useLive, type Brick, type State } from "../live";
-import { Card, Empty, PageHead, Spark, SplitBar, fmt, NM, ago } from "../ui";
+import { Card, Empty, PageHead, Spark, SplitBar, fmt, NM, ago, energyText } from "../ui";
 import { ArmSketch, DecisionPath, FaceTiles, ScoreAxis, effortColor, effortShares, media } from "../components/decision";
 import { ask, type Reply } from "../ask";
 import { toast } from "../toast";
@@ -27,7 +27,7 @@ function Kpis({ s }: { s: State | null }) {
     { t: "False rejects", v: truth ? String(fr?.k ?? 0) : "—", sub: truth ? "good in the defect bin" : `${NM}: no ground truth`, c: "var(--defect)", sp: truth ? cum((r) => r.verdict === "DEFECTIVE" && r.truth_defective === false) : [], sc: "var(--defect)" },
     { t: "Sent to review", v: s?.run?.run_id ? String(k.review ?? 0) : "—", sub: k.sorted ? `${((100 * (k.review ?? 0)) / k.sorted).toFixed(1)}% of bricks` : "of bricks", c: "var(--review)", sp: cum((r) => r.verdict === "REVIEW"), sc: "var(--review)" },
     { t: "Median cycle", v: k.cycle?.median ? `${k.cycle.median.toFixed(1)} s` : "—", sub: k.cycle?.p95 ? `p95 ${k.cycle.p95.toFixed(1)} s` : NM, c: "var(--text)", sp: b.map((r) => r.cycle_s), sc: "var(--muted)" },
-    { t: "Energy / brick", v: k.energy?.median_net_j !== null && k.energy?.median_net_j !== undefined ? `${k.energy.median_net_j.toFixed(0)} J` : "—", sub: k.energy?.median_net_j !== null && k.energy?.median_net_j !== undefined ? "net of idle baseline" : `${NM}${k.energy?.why ? `: ${k.energy.why}` : ""}`, c: "var(--igpu)", sp: b.map((r) => r.energy_net_j), sc: "var(--igpu)" },
+    { t: "Energy / brick", v: energyText(k.energy).total ?? "—", sub: energyText(k.energy).total ? `total · ${energyText(k.energy).net}` : `${NM}${k.energy?.why ? `: ${k.energy.why}` : ""}`, c: "var(--igpu)", sp: b.map((r) => r.energy_j), sc: "var(--igpu)" },
   ];
   return (
     <div className="kpis">

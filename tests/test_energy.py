@@ -38,7 +38,7 @@ def test_wraparound_and_unreadable(tmp_path):
         assert not m2.readable and "root only" in m2.why
         be = BrickEnergy(m2, None)
         be.start()
-        assert be.stop() == (None, None)
+        assert be.stop() == (None, None, None)
     finally:
         os.chmod(z / "energy_uj", 0o644)
 
@@ -57,8 +57,9 @@ def test_net_subtracts_the_baseline(tmp_path):
     be.start()
     t[0] += 5.0                                    # a 5 s cycle at 20 W
     (z / "energy_uj").write_text(str(int(8e6 * 30 + 20e6 * 5)))
-    gross, net = be.stop()
+    gross, net, noise = be.stop()
     assert gross == pytest.approx(100.0) and net == pytest.approx(60.0)
+    assert noise is None                          # perfectly steady idle: no spread to measure
 
 
 class PowerSim:
@@ -182,3 +183,90 @@ def test_udev_rule_opens_only_energy_uj_of_every_rapl_zone():
     assert 'SUBSYSTEM=="powercap"' in r and 'KERNEL=="intel-rapl*"' in r and 'ACTION=="add"' in r
     assert 'RUN+="/bin/chmod 0444 /sys%p/energy_uj"' in r
     assert "sudo" not in r
+
+
+
+# ---- idle noise: a net that is negative or inside the idle noise is never shown as a number
+
+def test_baseline_measures_the_spread_of_idle_power(tmp_path):
+    z = zone(tmp_path, uj=0)
+    t, e = [0.0], [0.0]
+    m = EnergyMeter(z, clock=lambda: t[0])
+    watts = iter([4.0, 6.0] * 15)                   # idle wanders 4..6 W, one value per second
+
+    def idle(s):
+        t[0] += s
+        e[0] += next(watts) * s * 1e6
+        (z / "energy_uj").write_text(str(int(e[0])))
+    mean, sd = m.baseline(30, sleep=idle)
+    assert mean == pytest.approx(5.0) and sd == pytest.approx(1.017, abs=0.01)
+
+
+def test_brick_below_idle_noise_keeps_the_raw_net_and_reports_the_noise(tmp_path):
+    z = zone(tmp_path, uj=0)
+    t = [0.0]
+    m = EnergyMeter(z, clock=lambda: t[0])
+    be = BrickEnergy(m, 4.8, "", baseline_sd_w=1.0)
+    be.start()
+    t[0] += 9.7                                     # 9.7 s at 3.77 W: below the 4.8 W baseline
+    (z / "energy_uj").write_text(str(int(36.6e6)))
+    gross, net, noise = be.stop()
+    assert gross == pytest.approx(36.6) and net == pytest.approx(-9.96, abs=0.01) and noise == pytest.approx(19.4)
+    from secondlook.core.energy import net_shown
+    assert net_shown(net, noise) == (None, True)
+
+
+@pytest.mark.parametrize("net,noise,want", [
+    (-10.0, None, (None, True)),                   # older rows without noise: negative is still not shown
+    (-10.0, 5.0, (None, True)),
+    (3.0, 5.0, (None, True)),
+    (5.0, 5.0, (5.0, False)),
+    (40.0, None, (40.0, False)),
+    (None, 5.0, (None, False)),                    # not measured is not "below noise"
+])
+def test_net_shown(net, noise, want):
+    from secondlook.core.energy import net_shown
+    assert net_shown(net, noise) == want
+
+
+def test_summarize_shows_total_and_never_a_negative_median():
+    from secondlook.core.energy import summarize
+    one = summarize([{"verdict": "GOOD", "energy_j": 36.6, "energy_net_j": -10.0}])
+    assert one["median_gross_j"] == 36.6 and one["median_net_j"] is None and one["net_below_noise"]
+    assert one["n_below_noise"] == 1
+    ok = summarize([{"verdict": "GOOD", "energy_j": 90.0, "energy_net_j": 45.0, "energy_noise_j": 10.0},
+                    {"verdict": "GOOD", "energy_j": 80.0, "energy_net_j": 35.0, "energy_noise_j": 10.0},
+                    {"verdict": "ABORTED", "energy_j": 999.0, "energy_net_j": -50.0}])
+    assert ok["median_gross_j"] == 85.0 and ok["median_net_j"] == 40.0 and not ok["net_below_noise"]
+    assert ok["n_below_noise"] == 0
+
+
+def test_report_line_says_below_idle_noise_with_the_total():
+    from secondlook.eval.report import energy_summary
+    run = {"energy_note": None, "energy_baseline_w": 4.8}
+    line = energy_summary([{"verdict": "GOOD", "energy_j": 36.6, "energy_net_j": -10.0, "energy_noise_j": 19.4}], run)
+    assert "total 37 J" in line and "below idle noise" in line and "-10" not in line
+    line = energy_summary([{"verdict": "GOOD", "energy_j": 90.0, "energy_net_j": 45.0, "energy_noise_j": 10.0}], run)
+    assert "total 90 J" in line and "45 J net of the 4.8 W idle baseline" in line
+
+
+def test_dashboard_kpi_never_negative(monkeypatch):
+    st = _state(monkeypatch, "")
+    st.run = {"run_id": "r1", "energy": {"baseline_w": 4.8, "why": ""}}
+    st.bricks.append({"verdict": "GOOD", "cycle_s": 9.7, "energy_j": 36.6, "energy_net_j": -10.0})
+    e = st.kpis_unlocked()["energy"]
+    assert e["median_gross_j"] == 36.6 and e["median_net_j"] is None and e["net_below_noise"] and e["why"] == ""
+
+
+def test_milestone_energy_below_noise_is_not_a_number(tmp_path):
+    from secondlook.eval import milestones as M
+    from secondlook.logging.db import connect
+    db = str(tmp_path / "m.db")
+    con = connect(db)
+    con.execute("INSERT INTO runs (run_id, started_wall, source, kind, status) VALUES ('r1', 1, 'mock', 'run', 'done')")
+    con.execute("INSERT INTO bricks (run_id, brick, t_wall, verdict, cycle_s, energy_j, energy_net_j) "
+                "VALUES ('r1', 1, 1, 'GOOD', 9.7, 36.6, -10.0)")
+    con.commit()
+    snap = M.snapshot(db)
+    assert snap["energy"] is None and "below idle noise" in snap["not_measured"]["energy"]
+    assert "total 37 J" in snap["not_measured"]["energy"]

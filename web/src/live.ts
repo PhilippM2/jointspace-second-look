@@ -10,7 +10,7 @@ export type Look = {
 export type Brick = {
   brick: number; verdict: string; reason: string; looks_used: number; regrasps: number; max_score: number | null;
   cycle_s: number | null; truth_defective: boolean | null; truth_face: string | null; one_look_verdict: string | null;
-  energy_j: number | null; energy_net_j: number | null; stages?: [string, number][] | null;
+  energy_j: number | null; energy_net_j: number | null; energy_noise_j?: number | null; stages?: [string, number][] | null;
   face_scores?: Record<string, { median: number; n: number; scores: number[] }> | null; relooks?: number | null;
   faces_required?: number | null; scenario?: string | null; looks: Look[]; defect_face?: string | null;
 };

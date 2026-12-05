@@ -386,7 +386,7 @@ def run(cfg: CellConfig, opts: RunOptions, extra_sinks: Optional[list[Sink]] = N
                     try:
                         energy.start()
                         rec = s.cell.sort_one(i + 1, scene=info.get("scenario") or opts.scenario)
-                        rec.energy_j, rec.energy_net_j = energy.stop()
+                        rec.energy_j, rec.energy_net_j, rec.energy_noise_j = energy.stop()
                     except OperatorStop:
                         streak.error()
                         hold_stopped(f"operator stop during brick {i + 1}")
@@ -544,17 +544,18 @@ def measure_baseline(s: Session) -> Any:
         why = "simulated time (mock run without real-time moves)"
     elif not meter.readable:
         why = meter.why
-    base = None
+    base, sd = None, None
     if not why:
         s.bus.emit("alert", None, level="info", kind="energy",
                    message=f"measuring the idle power baseline ({ec.baseline_s:g} s) before the first brick")
-        base = meter.baseline_w(ec.baseline_s)
+        base, sd = meter.baseline(ec.baseline_s)
         if base is None:
             why = "the RAPL counter did not advance during the baseline"
     s.bus.emit("energy_baseline", None, baseline_w=None if base is None else round(base, 3),
                window_s=ec.baseline_s if base is not None else 0.0, measured=base is not None,
+               baseline_sd_w=None if sd is None else round(sd, 3),
                why=why, zone=str(meter.zone) if meter.zone else None)
-    return BrickEnergy(meter, base, why)
+    return BrickEnergy(meter, base, why, sd)
 
 
 def camera_check(s: Session, brick: int) -> tuple[list, list[str]]:

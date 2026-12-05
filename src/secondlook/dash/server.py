@@ -144,7 +144,7 @@ class DashState:
             self.alerts.appendleft(a)
             return {"type": "alert", "alert": a}
         if ev.type == "energy_baseline":
-            self.run["energy"] = {k: d.get(k) for k in ("baseline_w", "window_s", "measured", "why")}
+            self.run["energy"] = {k: d.get(k) for k in ("baseline_w", "baseline_sd_w", "window_s", "measured", "why")}
             return {"type": "run", "state": self.snapshot_unlocked()}
         if ev.type == "stage_started":
             if ev.brick != self.current["brick"]:
@@ -186,8 +186,8 @@ class DashState:
         if ev.type == "brick_finished":
             row = {k: d.get(k) for k in ("brick", "verdict", "reason", "looks_used", "regrasps", "max_score",
                                          "cycle_s", "truth_defective", "truth_face", "one_look_verdict",
-                                         "energy_j", "energy_net_j", "stages", "face_scores", "relooks",
-                                         "faces_required", "scenario", "top_skipped", "infer_ms_total")}
+                                         "energy_j", "energy_net_j", "energy_noise_j", "stages", "face_scores",
+                                         "relooks", "faces_required", "scenario", "top_skipped", "infer_ms_total")}
             row["looks"] = [{k: lk.get(k) for k in ("index", "view", "face", "score", "present", "crop_path",
                                                      "heatmap_path", "latency_ms", "total_ms", "raw_score",
                                                      "threshold", "skipped")} for lk in d.get("looks", [])]
@@ -230,13 +230,11 @@ class DashState:
                                "throughput_h": (3600 / cyc["median"]) if cyc["median"] else None,
                                "second_look_catches": sum(1 for r in b if r["verdict"] in ("DEFECTIVE", "REVIEW")
                                                          and r.get("one_look_verdict") == "GOOD")}
-        en = [r["energy_net_j"] for r in b if r.get("energy_net_j") is not None]
-        eg = [r["energy_j"] for r in b if r.get("energy_j") is not None]
+        from ..core.energy import summarize
         e = (self.run or {}).get("energy") or {}
-        out["energy"] = {"median_net_j": timing(en)["median"] if en else None,
-                         "median_gross_j": timing(eg)["median"] if eg else None, "n": len(en),
-                         "baseline_w": e.get("baseline_w"),
-                         "why": e.get("why") or ("" if en else self.energy_idle_why())}
+        es = summarize(list(b))                 # median total, net (None + net_below_noise when in the noise)
+        out["energy"] = {**es, "baseline_w": e.get("baseline_w"), "baseline_sd_w": e.get("baseline_sd_w"),
+                         "why": e.get("why") or ("" if es["n_gross"] else self.energy_idle_why())}
         out["review"] = sum(r["verdict"] == "REVIEW" for r in b)
         if known:
             from ..core.bins import flagged, outcomes

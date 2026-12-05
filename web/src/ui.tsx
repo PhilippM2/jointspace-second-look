@@ -2,6 +2,20 @@
 import type { ReactNode } from "react";
 
 export const NM = "not measured";
+export const BELOW_NOISE = "below idle noise";
+/** Net-of-idle energy as shown: never negative; below the idle noise it is not a number (core/energy.py net_shown). */
+export function netShown(net: number | null | undefined, noise: number | null | undefined): { v: number | null; below: boolean } {
+  if (net === null || net === undefined) return { v: null, below: false };
+  if (net < 0 || (noise !== null && noise !== undefined && net < noise)) return { v: null, below: true };
+  return { v: net, below: false };
+}
+/** Energy KPI text from kpis.energy: total, and net or "below idle noise". */
+export function energyText(e: any): { total: string | null; net: string } {
+  const total = e?.median_gross_j !== null && e?.median_gross_j !== undefined ? `${e.median_gross_j.toFixed(0)} J` : null;
+  const net = e?.median_net_j !== null && e?.median_net_j !== undefined ? `${e.median_net_j.toFixed(0)} J net of idle`
+    : e?.net_below_noise ? `net ${BELOW_NOISE}` : total ? "net not measured" : NM;
+  return { total, net };
+}
 export function fmt(v: number | null | undefined, digits = 1, unit = ""): string {
   if (v === null || v === undefined || Number.isNaN(v)) return "—";
   return `${v.toFixed(digits)}${unit}`;
