@@ -51,10 +51,18 @@ export function Card({ title, meta, children, className, style }: { title: strin
 }
 export function Empty({ children }: { children: ReactNode }) { return <div className="empty">{children}</div>; }
 export function Verdict({ v }: { v: string | null | undefined }) { return v ? <span className={`vchip ${v}`}>{v}</span> : <span className="faint">—</span>; }
-export function PageHead({ kicker, title, sub, children }: { kicker: string; title: string; sub?: ReactNode; children?: ReactNode }) {
+/** "MOCK DATA" / "SIM DATA" when any of the given run sources is mock / sim; nothing for real data. */
+export function SourceTag({ sources }: { sources?: (string | null | undefined)[] }) {
+  const s = sources || [];
+  if (s.includes("mock")) return <span className="chip src-MOCK" title="from a mock run: simulated arm and scores, not real bricks">MOCK DATA</span>;
+  if (s.includes("sim")) return <span className="chip src-SIM" title="from a simulation run">SIM DATA</span>;
+  return null;
+}
+/** Page header. `sources`: the run source of every piece of data the page shows (mock data is always labelled). */
+export function PageHead({ kicker, title, sub, children, sources }: { kicker: string; title: string; sub?: ReactNode; children?: ReactNode; sources?: (string | null | undefined)[] }) {
   return (
     <header className="phead">
-      <div><div className="kicker">{kicker}</div><h1>{title}</h1>{sub && <div className="sub">{sub}</div>}</div>
+      <div><div className="kicker">{kicker}</div><h1 style={{ display: "flex", alignItems: "center", gap: 10 }}>{title}<SourceTag sources={sources} /></h1>{sub && <div className="sub">{sub}</div>}</div>
       {children && <div className="actions">{children}</div>}
     </header>
   );

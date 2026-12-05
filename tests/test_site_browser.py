@@ -96,3 +96,35 @@ def test_every_page_shows_the_same_labelled_cpu_temperature(site):
     cc, pr = see(f"{url}/command", 3500)["text"], see(f"{url}/processors", 3500)["text"]
     for page in (cc, pr):
         assert "49 °C" in page and "max 96 °C in 60 s" in page and "CPU package (coretemp Package id 0)" in page
+
+
+def _stored_mock_brick(db, n=21, verdict="ABORTED", source="mock"):
+    from secondlook.logging.db import connect
+    con = connect(db)
+    con.execute("INSERT INTO runs (run_id, started_wall, source, kind, status) VALUES ('old', 1, ?, 'run', 'stopped')",
+                (source,))
+    con.execute("INSERT INTO bricks (run_id, brick, t_wall, verdict, reason, cycle_s) VALUES ('old', ?, 2, ?, 'x', 3.0)",
+                (n, verdict))
+    con.commit()
+    con.close()
+
+
+def test_inspector_labels_a_stored_mock_brick_with_no_live_run(site):
+    app, url = site
+    _stored_mock_brick(app.state.dash.cfg.logging.db)
+    page = see(f"{url}/inspector?brick=21")["text"]
+    assert "Brick 21" in page and "MOCK DATA" in page
+
+
+def test_inspector_shows_no_mock_label_for_real_data(site):
+    app, url = site
+    _stored_mock_brick(app.state.dash.cfg.logging.db, source="real")
+    page = see(f"{url}/inspector?brick=21")["text"]
+    assert "Brick 21" in page and "MOCK DATA" not in page
+
+
+@pytest.mark.parametrize("path", ["command", "flow", "twin", "processors", "alerts", "analytics"])   # inspector: above
+def test_every_live_page_labels_a_mock_run(site, path):
+    app, url = site
+    mock_run(app)
+    assert "MOCK DATA" in see(f"{url}/{path}")["text"]

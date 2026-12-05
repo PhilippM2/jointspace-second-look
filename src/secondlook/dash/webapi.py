@@ -78,6 +78,7 @@ def router(cfg: CellConfig) -> APIRouter:
                 "milestones": [{"name": m["name"], "t_wall": m["t_wall"], "git_commit": m["git_commit"],
                                 "host": m["host"], "values": m["values"],
                                 "busy": m["snapshot"].get("busy") or {},
+                                "source": (m["snapshot"].get("run") or {}).get("source"),
                                 "not_measured": m["snapshot"].get("not_measured") or {}} for m in ms]}
 
     @r.get("/runs")
@@ -97,9 +98,10 @@ def router(cfg: CellConfig) -> APIRouter:
             last = _q(con, "SELECT run_id FROM bricks ORDER BY t_wall DESC LIMIT 1")
             run_id = last[0]["run_id"] if last else None
         rows = _q(con, "SELECT brick, verdict, max_score, cycle_s FROM bricks WHERE run_id=? ORDER BY brick", (run_id,))
+        src = _q(con, "SELECT source FROM runs WHERE run_id=?", (run_id,))
         if con:
             con.close()
-        return {"run_id": run_id, "bricks": rows}
+        return {"run_id": run_id, "source": src[0]["source"] if src else None, "bricks": rows}
 
     @r.get("/brick/{n}")
     def brick(n: int, run_id: Optional[str] = None) -> dict:
@@ -112,6 +114,7 @@ def router(cfg: CellConfig) -> APIRouter:
         looks = _q(con, "SELECT idx AS 'index', view, face, present, score, raw_score, threshold, latency_ms, total_ms, "
                         "crop_path, heatmap_path, grasp FROM looks WHERE run_id=? AND brick=? ORDER BY idx", (run_id, n))
         st = _q(con, "SELECT stage, duration_s FROM stage_timings WHERE run_id=? AND brick=? ORDER BY seq", (run_id, n))
+        src = _q(con, "SELECT source FROM runs WHERE run_id=?", (run_id,))
         if con:
             con.close()
         if not row:
@@ -124,7 +127,8 @@ def router(cfg: CellConfig) -> APIRouter:
                 b["face_scores"] = None
         for lk in looks:
             lk["present"] = bool(lk["present"]) if lk["present"] is not None else None
-        b.update(found=True, looks=looks, stages=[[x["stage"], x["duration_s"]] for x in st])
+        b.update(found=True, looks=looks, stages=[[x["stage"], x["duration_s"]] for x in st],
+                 source=src[0]["source"] if src else None)     # mock / sim / real: the page labels mock data
         return b
 
     @r.get("/models")
@@ -258,12 +262,17 @@ def router(cfg: CellConfig) -> APIRouter:
         from ..eval import ledger
         from ..eval.stats import wilson
         led = ledger.rows(db)
+        con0 = _con(db)
         for x in led:
             x.pop("payload_json", None)
+            ev = _q(con0, "SELECT source FROM runs WHERE run_id=?", (x.get("eval_run_id"),)) if x.get("eval_run_id") else []
+            x["eval_source"] = ev[0]["source"] if ev else None      # success measured on a mock run is labelled
             try:
                 x["scenario_mix"] = json.loads(x["scenario_mix"]) if x.get("scenario_mix") else None
             except ValueError:
                 pass
+        if con0:
+            con0.close()
         chk_path = Path(db).parent / "dataset_check.json"
         check, check_t = None, None
         if chk_path.is_file():

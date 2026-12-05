@@ -292,7 +292,7 @@ export default function CommandCenter() {
   const st = opState(s);
   const views = Object.keys(s?.run?.view_faces || {});
   return (<>
-    <PageHead kicker="Live cell" title="Command Center" sub="Live sorting, what the cell decided and why, and the next action.">
+    <PageHead sources={[s?.run?.source]} kicker="Live cell" title="Command Center" sub="Live sorting, what the cell decided and why, and the next action.">
       <button className="btn primary" disabled={!(st === "idle" || st === "stopped")} onClick={() => send("start")} title="keep sorting until Stop or Finish after brick (allowed when idle or stopped)">Start</button>
       <button className="btn" disabled={!(st === "idle" || st === "stopped")} onClick={() => send("sort_one")} title="sort exactly one brick, then idle (allowed when idle or stopped)">Sort one brick</button>
       <button className="btn" disabled={st !== "idle"} onClick={() => send("analyze", { view: views.includes("side") ? "side" : views[0] })} title="allowed when idle">Analyze now</button>

@@ -130,7 +130,7 @@ export default function Processors() {
   const cases: any[] = lb?.cases || [];
   const cmax = Math.max(1, ...cases.map((c) => Object.values(c.loops || {}).reduce((a: number, l: any) => Math.max(a, l.p99_ms ?? 0), 0)));
   return (<>
-    <PageHead kicker="Where the work runs" title="Processors" sub="What runs on each part of the chip, how busy it is, and what it costs per brick.">
+    <PageHead sources={[s?.run?.source]} kicker="Where the work runs" title="Processors" sub="What runs on each part of the chip, how busy it is, and what it costs per brick.">
       <button className="btn" onClick={() => nav("/history")}>History →</button>
     </PageHead>
     <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))", gap: 12 }}>{DEVS.map((d) => <DevCard key={d.k} d={d} s={s} meta={meta} bench={rows} />)}</div>

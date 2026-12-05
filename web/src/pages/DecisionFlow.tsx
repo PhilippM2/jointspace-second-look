@@ -130,7 +130,7 @@ export default function DecisionFlow() {
     bins === 3 ? "A face still unsure after its re-looks, or an object that is not a known brick, sends it to Review." : "A face still unsure after its re-looks is rejected by default (2 bins).",
   ];
   return (<>
-    <PageHead kicker="Why the cell decided" title="Decision Flow" sub="The path every brick takes, where it branches, and the rule behind each verdict." />
+    <PageHead sources={[s?.run?.source]} kicker="Why the cell decided" title="Decision Flow" sub="The path every brick takes, where it branches, and the rule behind each verdict." />
     <div className="grid" style={{ gridTemplateColumns: "0.9fr 1.35fr 0.8fr", gridTemplateRows: "minmax(0,0.92fr) minmax(0,1fr)" }}>
       <div style={{ gridColumn: "1 / 4", display: "grid", minHeight: 0 }}>
         <Card title="Decision flow · this run" meta={bricks.length ? `counts are bricks · the bright path is brick ${chosen?.brick}` : "no brick this run"}>

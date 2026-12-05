@@ -197,3 +197,24 @@ def test_control_rate_from_policy_export_and_in_meta(client):
     assert arm.hz == 15.0
     m = client.get("/api/meta").json()
     assert m["control_hz"] == 30 and m["control_hz_source"] == "arm.control_hz" and m["level"] == "L0"
+
+
+def test_stored_brick_milestone_and_ledger_carry_their_run_source(tmp_path):
+    """The pages label mock data from these fields (MOCK DATA in the page head)."""
+    from secondlook.logging.db import connect
+    cfg = load_config("config/cell.yaml")
+    cfg.logging.db = str(tmp_path / "s.db")
+    con = connect(cfg.logging.db)
+    con.execute("INSERT INTO runs (run_id, started_wall, source, kind, status) VALUES ('m1', 1, 'mock', 'run', 'done')")
+    con.execute("INSERT INTO runs (run_id, started_wall, source, kind, status) VALUES ('e1', 2, 'mock', 'eval_policy', 'done')")
+    con.execute("INSERT INTO bricks (run_id, brick, t_wall, verdict, reason, cycle_s) VALUES ('m1', 21, 2, 'ABORTED', 'x', 3)")
+    con.execute("INSERT INTO bricks (run_id, brick, t_wall, verdict, reason, cycle_s) VALUES ('m1', 20, 1, 'GOOD', 'x', 9)")
+    con.execute("INSERT INTO training_runs (t_wall, policy, eval_run_id) VALUES (3, 'act', 'e1')")
+    con.commit()
+    from secondlook.eval import milestones as M
+    M.add(cfg.logging.db, "baseline")
+    c = TestClient(make_app(cfg, subscribe=False))
+    assert c.get("/api/brick/21").json()["source"] == "mock"
+    assert c.get("/api/bricks").json()["source"] == "mock"
+    assert c.get("/api/history").json()["milestones"][0]["source"] == "mock"
+    assert c.get("/api/training").json()["ledger"][0]["eval_source"] == "mock"

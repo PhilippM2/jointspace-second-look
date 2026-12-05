@@ -75,7 +75,7 @@ export default function History() {
   const ms = h?.milestones || [];
   const fmtT = (t: number) => new Date(t * 1000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false });
   return (<>
-    <PageHead kicker="From first run to final" title="History" sub="How the cell changed at each milestone: speed, energy, processor load and quality." />
+    <PageHead sources={ms.map((m: any) => m.source)} kicker="From first run to final" title="History" sub="How the cell changed at each milestone: speed, energy, processor load and quality." />
     <Card title="Milestones" meta={ms.length ? `${fmtT(ms[0].t_wall)} to ${fmtT(ms[ms.length - 1].t_wall)}` : ""} style={{ flex: "none", height: 132 }}>
       {!ms.length ? <Empty>{err ? `Could not read the history: ${err}` : <>No milestone yet. Record one with <span className="mono">&nbsp;secondlook milestone add "Baseline"&nbsp;</span> before any optimization.</>}</Empty> : (
         <div style={{ position: "relative", display: "grid", gridTemplateColumns: `repeat(${ms.length}, minmax(0,1fr))`, height: "100%" }}>

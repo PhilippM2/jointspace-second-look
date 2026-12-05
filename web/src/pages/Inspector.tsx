@@ -6,7 +6,7 @@ import { getJSON, useLive, type Brick, type Look } from "../live";
 import { Card, Empty, PageHead, Verdict, NM } from "../ui";
 import { FACE_LABEL, media, scoreColor, stageLabel } from "../components/decision";
 
-type Full = Brick & { found?: boolean; run_id?: string };
+type Full = Brick & { found?: boolean; run_id?: string; source?: string | null };
 
 function word(s: number | null | undefined, T?: number, m?: number) {
   if (s === null || s === undefined || T === undefined) return "—";
@@ -100,7 +100,7 @@ export default function Inspector() {
   const imgA = media(cur?.crop_path), imgH = media(cur?.heatmap_path);
 
   return (<>
-    <PageHead kicker="One brick, every look" title="Inspector" sub="Every image the cell took of one brick, what it scored, and how the verdict was reached.">
+    <PageHead sources={[b ? (liveB ? s?.run?.source : stored?.source) : null]} kicker="One brick, every look" title="Inspector" sub="Every image the cell took of one brick, what it scored, and how the verdict was reached.">
       <button className="btn" disabled={idx <= 0} onClick={() => go(nums[idx - 1])}>‹ Previous</button>
       <span className="btn" style={{ cursor: "default" }}>{want !== undefined && !Number.isNaN(want) ? `Brick ${want}` : "No brick"}</span>
       <button className="btn" disabled={idx < 0 || idx >= nums.length - 1} onClick={() => go(nums[idx + 1])}>Next ›</button>

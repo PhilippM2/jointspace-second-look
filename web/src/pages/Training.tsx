@@ -93,7 +93,7 @@ export default function Training() {
   const groups = [...new Set(curve.map((p) => p.checkpoint ?? "?"))];
   const tot = ds.reduce((a, d) => [a[0] + d.episodes, a[1] + d.kept], [0, 0]);
   return (<>
-    <PageHead kicker="Data and models" title="Training" sub="What was recorded, what was dropped before training, every training run, and how success grew with data." />
+    <PageHead sources={[...(t?.curve || []).map((p: any) => p.source), ...(t?.ledger || []).map((r: any) => r.eval_source)]} kicker="Data and models" title="Training" sub="What was recorded, what was dropped before training, every training run, and how success grew with data." />
     <div style={{ marginBottom: 12 }}><InspectCard /></div>
     <div className="grid" style={{ gridTemplateColumns: "1.6fr 1fr", gridTemplateRows: "minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)" }}>
       <Card title="Demo datasets" meta={ds.length ? `${tot[0]} recorded · ${tot[1]} kept · checked ${ago(t.check_t)}` : ""}>

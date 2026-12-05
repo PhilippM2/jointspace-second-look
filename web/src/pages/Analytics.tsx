@@ -83,7 +83,7 @@ export default function Analytics() {
     </div>
   );
   return (<>
-    <PageHead kicker="How well it works" title="Analytics" sub="Results of this run and across runs. Every rate carries its 95% interval." />
+    <PageHead sources={[s?.run?.source, ...(a?.runs || []).map((r: any) => r.source), a?.pick_mock ? "mock" : null]} kicker="How well it works" title="Analytics" sub="Results of this run and across runs. Every rate carries its 95% interval." />
     <div className="grid" style={{ gridTemplateColumns: "repeat(3, minmax(0,1fr))", gridTemplateRows: "minmax(0,1fr) minmax(0,1fr)" }}>
       <Card title="Sorting accuracy by run" meta="with 95% interval">
         {!runs.length ? <Empty>{`${NM}: no run with ground truth yet. Run \`secondlook eval sort --plan <trial plan>\`.`}</Empty> : (

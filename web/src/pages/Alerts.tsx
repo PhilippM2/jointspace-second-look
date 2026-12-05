@@ -83,7 +83,7 @@ export default function Alerts() {
     { l: "Scene check this run", v: !s?.run?.run_id ? "no run" : `${scene} problem${scene === 1 ? "" : "s"} found`, c: scene ? "var(--warn)" : "var(--ok)" },
   ];
   return (<>
-    <PageHead kicker="What needs attention" title="Alerts" sub="Scene checks, loop stops and model warnings. Each one states the cause, the effect and the fix." />
+    <PageHead sources={[s?.run?.source]} kicker="What needs attention" title="Alerts" sub="Scene checks, loop stops and model warnings. Each one states the cause, the effect and the fix." />
     <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0,1fr))", gap: 12 }}>
       {kpi.map((k) => <section key={k.l} className="card"><div style={{ fontSize: 10.5, letterSpacing: ".12em", textTransform: "uppercase", color: "var(--muted)", fontWeight: 600 }}>{k.l}</div><div style={{ fontSize: k.v.length > 14 ? 15 : 22, fontWeight: 700, color: k.c, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{k.v}</div></section>)}
     </div>

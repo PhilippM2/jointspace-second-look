@@ -117,7 +117,7 @@ export default function DigitalTwin() {
   const hist = useMemo(() => { const b = twinHist.filter((h) => h.brick === brick && brick !== null); return b.length > 1 ? b : twinHist.slice(-300); }, [twinHist, brick]);
   const hottest = eff.reduce<number>((a, v, i) => (v !== null && (a < 0 || v > (eff[a] ?? -1)) ? i : a), -1);
   return (<>
-    <PageHead kicker="The arm, live" title="Digital Twin" sub="A live copy of the arm: where each joint is, how hard each motor works, and what the model expected.">
+    <PageHead sources={[tw?.source, s?.run?.source]} kicker="The arm, live" title="Digital Twin" sub="A live copy of the arm: where each joint is, how hard each motor works, and what the model expected.">
       <div className="tabs"><button className={mode === "3d" ? "on" : ""} onClick={() => setMode("3d")} style={{ padding: "6px 14px" }}>3D</button><button className={mode === "2d" ? "on" : ""} onClick={() => setMode("2d")} style={{ padding: "6px 14px" }}>2D</button></div>
     </PageHead>
     <div className="grid" style={{ gridTemplateColumns: "1.55fr 1fr", gridTemplateRows: "minmax(0,1fr) minmax(0,1fr) minmax(0,0.85fr)" }}>
