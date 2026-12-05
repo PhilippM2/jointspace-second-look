@@ -56,7 +56,7 @@ def test_intel_igpu_falls_back_to_our_inference_and_says_so(tmp_path):
     ds.note_inference("GPU", 900.0, t=1.0)            # older than the window: not counted
     d = ds.sample()
     g = d["GPU"]
-    assert g["busy"] == 0.2 and g["busy_src"] == "ours" and "perf PMU (root)" in g["busy_why"]
+    assert g["busy"] == 0.2 and g["busy_src"] == "ours" and "perf PMU, root" in g["busy_why"]
     assert g["temp_c"] is None and "no own sensor" in g["temp_why"]
     assert d["NPU"]["busy"] is None and d["NPU"]["busy_src"] == "none"              # nothing of ours runs there
 
@@ -95,3 +95,53 @@ def test_split_ours_and_other_programs(tmp_path):
     s.note_inference("GPU", 1000.0, t=99.0)                  # 1 s of our inference in the 5 s window: 20 %
     d = s.sample()["GPU"]
     assert d["busy"] == 0.9 and d["ours"] == 0.2 and d["other"] == 0.7
+
+
+def _xe_gt(card, gt, name, ms):
+    g = card / "device" / "tile0" / gt / "gtidle"
+    g.mkdir(parents=True, exist_ok=True)
+    (g / "name").write_text(name + "\n")
+    (g / "idle_residency_ms").write_text(f"{ms}\n")
+    return g / "idle_residency_ms"
+
+
+def test_intel_xe_igpu_busy_from_idle_residency_without_root(tmp_path):
+    s, stat = fake_sys(tmp_path, igpu="xe", npu=False)
+    card = s / "class" / "drm" / "card1"
+    rc = _xe_gt(card, "gt0", "gt0-rc", 1000)
+    mc = _xe_gt(card, "gt1", "gt1-mc", 5000)                 # media GT: not used for inference
+    t = [10.0]
+    ds = DeviceSampler(s, stat, window_s=5.0, clock=lambda: t[0])
+    assert ds.gpu_idle == [rc]
+    g = ds.sample()["GPU"]
+    assert g["busy"] is None and g["busy_src"] == "pending"   # first sample: no delta yet
+    t[0] = 11.0                                              # 1 s later, idle 750 ms -> 25 % busy
+    rc.write_text("1750\n")
+    mc.write_text("5000\n")
+    g = ds.sample()["GPU"]
+    assert g["busy"] == 0.25 and g["busy_src"] == "system" and g["busy_why"] == ""
+    assert "idle (RC6) residency" in g["busy_how"] and g["other"] == 0.25
+    assert "perf PMU" not in str(g)
+
+
+def test_intel_xe_idle_longer_than_wall_time_clamps_to_zero(tmp_path):
+    s, stat = fake_sys(tmp_path, igpu="xe", npu=False)
+    rc = _xe_gt(s / "class" / "drm" / "card1", "gt0", "gt0-rc", 0)
+    t = [10.0]
+    ds = DeviceSampler(s, stat, clock=lambda: t[0])
+    ds.sample()
+    t[0], _ = 11.0, rc.write_text("1003\n")
+    assert ds.sample()["GPU"]["busy"] == 0.0
+
+
+def test_intel_i915_busy_from_rc6_residency(tmp_path):
+    s, stat = fake_sys(tmp_path, igpu="i915", npu=False)
+    gt = s / "class" / "drm" / "card1" / "gt" / "gt0"
+    gt.mkdir(parents=True)
+    (gt / "rc6_residency_ms").write_text("0\n")
+    t = [10.0]
+    ds = DeviceSampler(s, stat, clock=lambda: t[0])
+    ds.sample()
+    t[0], _ = 12.0, (gt / "rc6_residency_ms").write_text("500\n")   # idle 0.5 s of 2 s -> 75 %
+    g = ds.sample()["GPU"]
+    assert g["busy"] == 0.75 and g["busy_src"] == "system"

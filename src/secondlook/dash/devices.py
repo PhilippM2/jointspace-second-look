@@ -3,7 +3,9 @@
 System counters are used where a normal user can read them (no sudo, ever):
   CPU busy      /proc/stat
   CPU temp      hwmon coretemp (Intel) or k10temp/zenpower (AMD)
-  iGPU busy     amdgpu gpu_busy_percent (AMD). Intel i915/xe expose no busy counter without root (perf PMU)
+  iGPU busy     amdgpu gpu_busy_percent (AMD). Intel xe: 1 - idle (RC6) residency of the render/compute GT
+                (tile*/gt*/gtidle/idle_residency_ms); Intel i915: the same from gt/gt*/rc6_residency_ms.
+                Both are world-readable. Only without them is the perf PMU (root) the remaining source.
   iGPU temp     hwmon amdgpu. Intel iGPUs have no separate sensor (they share the package temperature)
   NPU busy      intel_vpu npu_busy_time_us (accel device)
   NPU temp      no sensor
@@ -64,6 +66,8 @@ class DeviceSampler:
         self._npu_prev: Optional[tuple[float, int]] = None
         self.cpu_temp = _hwmon(self.sys, CPU_HWMON)
         self.gpu_busy, self.gpu_temp, self.gpu_driver = self._find_igpu()
+        self.gpu_idle = self._find_gpu_idle()              # Intel: idle-residency counters (ms), render GT
+        self._gpu_prev: Optional[tuple[float, list[int]]] = None
         self.npu_busy = self._find_npu()
         self.last: dict = {}
         self.pids: set[int] = {os.getpid()}                # our processes: this server, plus the robot loop
@@ -87,6 +91,40 @@ class DeviceSampler:
             if drv in ("i915", "xe"):
                 driver = drv
         return None, None, driver
+
+    def _find_gpu_idle(self) -> list[Path]:
+        """Idle (RC6) residency counters of the Intel iGPU's render/compute GT, readable without root.
+        xe: device/tile*/gt*/gtidle/idle_residency_ms, the GT whose gtidle/name ends in -rc (the media GT,
+        -mc, does not run inference). i915: card*/gt/gt*/rc6_residency_ms."""
+        drm = self.sys / "class" / "drm"
+        if not drm.is_dir() or self.gpu_driver not in ("i915", "xe"):
+            return []
+        for card in sorted(drm.glob("card[0-9]*")):
+            if "-" in card.name:
+                continue
+            if self.gpu_driver == "xe":
+                gts = sorted((card / "device").glob("tile*/gt*/gtidle"))
+                rc = [g / "idle_residency_ms" for g in gts if (_read(g / "name") or "").endswith("-rc")]
+                found = [f for f in (rc or [g / "idle_residency_ms" for g in gts]) if (_read(f) or "").isdigit()]
+            else:
+                found = [f for f in sorted(card.glob("gt/gt*/rc6_residency_ms")) if (_read(f) or "").isdigit()]
+                found = found[:1] or [f for f in [card / "power" / "rc6_residency_ms"] if (_read(f) or "").isdigit()]
+            if found:
+                return found
+        return []
+
+    def _gpu_idle_share(self, now: float) -> Optional[float]:
+        """Busy share since the last sample = 1 - idle residency / wall time, averaged over the GTs."""
+        vals = [_read(f) for f in self.gpu_idle]
+        if not vals or not all(v and v.isdigit() for v in vals):
+            return None
+        cur = [int(v) for v in vals]                         # type: ignore[arg-type]
+        prev, self._gpu_prev = self._gpu_prev, (now, cur)
+        if prev is None or now <= prev[0]:
+            return None
+        dt_ms = (now - prev[0]) * 1000.0
+        idle = sum(max(0, c - p) for c, p in zip(cur, prev[1])) / len(cur)
+        return round(min(1.0, max(0.0, 1.0 - idle / dt_ms)), 3)
 
     def _find_npu(self) -> Optional[Path]:
         acc = self.sys / "class" / "accel"
@@ -184,9 +222,15 @@ class DeviceSampler:
                 gb = round(int(g) / 100.0, 3) if g and g.isdigit() else None
                 out["GPU"] = self._entry("GPU", gb, "system", _temp_c(self.gpu_temp), "no iGPU sensor",
                                          "", now)
+                out["GPU"]["busy_how"] = "amdgpu gpu_busy_percent"
+            elif self.gpu_idle:
+                gb = self._gpu_idle_share(now)
+                out["GPU"] = self._entry("GPU", gb, "system" if gb is not None else "pending", None,
+                                         "Intel iGPU has no own sensor", "", now)
+                out["GPU"]["busy_how"] = f"{self.gpu_driver}: 1 - idle (RC6) residency of the render GT"
             else:
-                why = (f"{self.gpu_driver}: busy needs the perf PMU (root)" if self.gpu_driver
-                       else "no integrated GPU counter")
+                why = (f"{self.gpu_driver}: no readable idle-residency counter (only the perf PMU, root)"
+                       if self.gpu_driver else "no integrated GPU counter")
                 out["GPU"] = self._entry("GPU", None, "", None,
                                          "Intel iGPU has no own sensor" if self.gpu_driver else "no iGPU sensor",
                                          why, now)

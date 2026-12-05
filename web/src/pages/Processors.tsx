@@ -53,7 +53,7 @@ function DevCard({ d, s, meta, bench }: { d: { k: string; l: string; c: string }
         </div>
       </div>
       <div style={{ marginTop: 6 }}><SplitBar d={x} color={d.c} /></div>
-      <div className="faint" style={{ fontSize: 10, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{!x ? `busy share ${NM}` : x.busy_src === "ours" ? `busy = our inference time share (${x.busy_why})` : x.busy === null ? `busy ${NM}: ${x.busy_why}` : "busy = system counter, last second"}</div>
+      <div className="faint" style={{ fontSize: 10, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{!x ? `busy share ${NM}` : x.busy_src === "ours" ? `busy = our inference time share (${x.busy_why})` : x.busy === null ? `busy ${NM}: ${x.busy_why}` : `busy = system counter${x.busy_how ? ` (${x.busy_how})` : ""}, last second`}</div>
     </section>
   );
 }

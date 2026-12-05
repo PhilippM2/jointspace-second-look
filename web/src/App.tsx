@@ -74,7 +74,7 @@ function TopBar({ setToast }: { setToast: (t: string) => void }) {
   const hzSrc = (state?.run?.control_hz_source ?? meta?.control_hz_source) === "policy export" ? "the policy export" : "arm.control_hz in cell.yaml";
   const fresh = connected && Date.now() - lastMsg < 5000;
   const busy = (k: string) => { const d = dev[k]; return d && d.busy !== null && d.busy !== undefined ? `${Math.round(d.busy * 100)}%` : "—"; };
-  const busyTitle = (k: string) => { const d = dev[k]; return !d ? `${k}: not measured` : d.busy_src === "ours" ? `${k}: our inference time share (${d.busy_why}); other programs not measured` : d.busy === null ? `${k}: ${d.busy_why || "not measured"}` : `${k}: ours ${d.ours !== null && d.ours !== undefined ? Math.round(d.ours * 100) : "?"}%, other programs ${d.other !== null && d.other !== undefined ? Math.round(d.other * 100) : "?"}% (system busy share ${Math.round((d.busy ?? 0) * 100)}%)`; };
+  const busyTitle = (k: string) => { const d = dev[k]; return !d ? `${k}: not measured` : d.busy_src === "ours" ? `${k}: our inference time share (${d.busy_why}); other programs not measured` : d.busy === null ? `${k}: ${d.busy_why || "not measured"}` : `${k}: ours ${d.ours !== null && d.ours !== undefined ? Math.round(d.ours * 100) : "?"}%, other programs ${d.other !== null && d.other !== undefined ? Math.round(d.other * 100) : "?"}% (system busy share ${Math.round((d.busy ?? 0) * 100)}%${d.busy_how ? `, ${d.busy_how}` : ""})`; };
   return (
     <header className="topbar">
       <div className="brand"><span className="logo" />Second Look</div>

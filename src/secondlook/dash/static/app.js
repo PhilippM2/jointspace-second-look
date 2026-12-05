@@ -184,7 +184,7 @@ function renderDevices() {
   const row = (name, e) => {
     if (!e) return `<span class="d">${name}</span><span class="nm span2">${NM}</span>`;
     const busy = e.busy != null ? `${Math.round(e.busy * 100)}%` : null;
-    const tip = [e.busy_src === "system" ? "busy: system counter" : e.busy_src === "ours"
+    const tip = [e.busy_src === "system" ? `busy: system counter${e.busy_how ? ` (${e.busy_how})` : ""}` : e.busy_src === "ours"
       ? `busy: our inference only (${e.busy_why || "no readable counter"})` : `busy: ${e.busy_why || "first sample pending"}`,
       e.temp_c != null ? "temperature: hwmon sensor" : `temperature: ${e.temp_why || "no sensor"}`].join(" · ");
     if (busy == null && e.temp_c == null) {
