@@ -205,7 +205,7 @@ function energyKpi(e, any, kpi) {
   }
   const why = e.why || "";
   const short = /root only/.test(why) ? "RAPL is root-only" : /simulated time/.test(why) ? "simulated time"
-    : /no RAPL/.test(why) ? "no RAPL counter" : why ? "see tooltip" : any ? "not reported" : "per brick, net";
+    : /no RAPL/.test(why) ? "no RAPL counter" : /no run loaded/.test(why) ? "no run loaded" : why ? "see tooltip" : any ? "not reported" : "per brick, net";
   const html = kpi("Energy / brick", any || why ? NM : "—", short);
   return why ? html.replace('<div class="kpi">', `<div class="kpi" title="${esc(why)}">`) : html;
 }

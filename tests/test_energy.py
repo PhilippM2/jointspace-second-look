@@ -132,3 +132,53 @@ def test_simulated_time_is_not_measured(tmp_path):
         app.state.ingest(ev)
     k = app.state.dash.snapshot()["kpis"]["energy"]
     assert k["median_net_j"] is None and "simulated time" in k["why"]
+
+
+# ---- dashboard: the reason "not measured" before any run, and the udev rule that fixes the root-only counter
+
+def _state(monkeypatch, why):
+    from secondlook.core.config import load_config
+    from secondlook.dash import server
+    monkeypatch.setattr(server, "energy_status", lambda: why)
+    return server.DashState(load_config("config/cell.sim.yaml"))
+
+
+def test_dashboard_says_why_energy_is_not_measured_before_any_run(monkeypatch):
+    st = _state(monkeypatch, "/sys/class/powercap/intel-rapl:0/energy_uj is readable by root only (one-time fix)")
+    e = st.kpis_unlocked()["energy"]
+    assert e["median_net_j"] is None and "root only" in e["why"]
+
+
+def test_dashboard_says_no_run_loaded_when_the_counter_is_readable(monkeypatch):
+    e = _state(monkeypatch, "").kpis_unlocked()["energy"]
+    assert e["why"] == "no run loaded"
+
+
+def test_a_run_with_energy_readings_has_no_reason(monkeypatch):
+    st = _state(monkeypatch, "root only")
+    st.run = {"run_id": "r1", "energy": {"baseline_w": 4.0, "why": ""}}
+    st.bricks.append({"verdict": "GOOD", "cycle_s": 9.0, "energy_j": 50.0, "energy_net_j": 14.0})
+    e = st.kpis_unlocked()["energy"]
+    assert e["median_net_j"] == 14.0 and e["why"] == ""
+
+
+def test_the_runs_own_reason_wins(monkeypatch):
+    st = _state(monkeypatch, "")
+    st.run = {"run_id": "r1", "energy": {"why": "simulated time: energy not measured"}}
+    assert st.kpis_unlocked()["energy"]["why"].startswith("simulated time")
+
+
+def test_energy_status_reports_the_real_meter(monkeypatch):
+    from secondlook.core import energy
+    from secondlook.dash import server
+    monkeypatch.setattr(energy, "find_package", lambda: None)
+    assert server.energy_status() == "no RAPL powercap zone on this machine"
+
+
+def test_udev_rule_opens_only_energy_uj_of_every_rapl_zone():
+    rule = [ln for ln in open("scripts/udev/60-secondlook-rapl.rules") if ln.strip() and not ln.startswith("#")]
+    assert len(rule) == 1
+    r = rule[0]
+    assert 'SUBSYSTEM=="powercap"' in r and 'KERNEL=="intel-rapl*"' in r and 'ACTION=="add"' in r
+    assert 'RUN+="/bin/chmod 0444 /sys%p/energy_uj"' in r
+    assert "sudo" not in r

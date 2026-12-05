@@ -50,6 +50,7 @@ class DashState:
         self.frame_meta: dict[str, dict] = {}
         self.robot_pid: Optional[int] = None
         self.last_event_wall = 0.0
+        self.energy_why = energy_status()       # why energy is not measured before any run says so
 
     def reset_run(self) -> None:
         self.run: dict[str, Any] = {}
@@ -234,7 +235,8 @@ class DashState:
         e = (self.run or {}).get("energy") or {}
         out["energy"] = {"median_net_j": timing(en)["median"] if en else None,
                          "median_gross_j": timing(eg)["median"] if eg else None, "n": len(en),
-                         "baseline_w": e.get("baseline_w"), "why": e.get("why") or ""}
+                         "baseline_w": e.get("baseline_w"),
+                         "why": e.get("why") or ("" if en else self.energy_idle_why())}
         out["review"] = sum(r["verdict"] == "REVIEW" for r in b)
         if known:
             from ..core.bins import flagged, outcomes
@@ -244,6 +246,13 @@ class DashState:
                        escaped=o["escaped"].k, false_rejects=o["false_reject"].as_dict(),
                        escaped_rate=o["escaped"].as_dict(), review_rate=o["review"].as_dict())
         return out
+
+    def energy_idle_why(self) -> str:
+        """The reason energy is 'not measured' when the run says nothing: the counter itself (root-only,
+        missing), else that no run is loaded, else that the run has no energy readings yet."""
+        if self.energy_why:
+            return self.energy_why
+        return "no run loaded" if not (self.run or {}).get("run_id") else ""
 
     def loop_status(self, rep: Optional[dict]) -> Optional[dict]:
         """Operator state from a control reply (None: the loop did not answer). Returns the message to
@@ -280,6 +289,15 @@ class DashState:
     def snapshot(self) -> dict[str, Any]:
         with self.lock:
             return self.snapshot_unlocked()
+
+
+def energy_status() -> str:
+    """'' when the RAPL package counter is readable by this user, else why not (same check as the loop)."""
+    try:
+        from ..core.energy import EnergyMeter
+        return EnergyMeter().why
+    except Exception as e:  # noqa: BLE001 - a probe must never stop the dashboard
+        return f"energy counter check failed: {e}"
 
 
 def bench_rows(db: str) -> list[dict]:

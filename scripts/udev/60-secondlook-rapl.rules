@@ -1,0 +1,12 @@
+# Second Look: let a normal user read the RAPL energy counters (energy per brick on the dashboard).
+#
+# The kernel makes /sys/class/powercap/*/energy_uj root-only (0400) because reading it fast is a known
+# power side channel (PLATYPUS, CVE-2020-8694). Install this only on the event laptop and remove it afterwards:
+#   sudo install -m 0644 scripts/udev/60-secondlook-rapl.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules
+#   sudo udevadm trigger --subsystem-match=powercap --action=add
+# Undo: sudo rm /etc/udev/rules.d/60-secondlook-rapl.rules, then reboot (or chmod 0400 the files again).
+#
+# Covers every RAPL zone and subzone: intel-rapl:0 (package), intel-rapl:0:N, intel-rapl:1, intel-rapl-mmio:*.
+# Only energy_uj is opened up; limits and constraints stay root-writable as before.
+ACTION=="add", SUBSYSTEM=="powercap", KERNEL=="intel-rapl*", RUN+="/bin/chmod 0444 /sys%p/energy_uj"
