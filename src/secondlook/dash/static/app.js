@@ -490,6 +490,17 @@ function adoptSnapshot(state) {
   if (S.twin && S.twin.points) telemetryKind = S.twin.source === "mock" ? "mock" : "real";
 }
 
+function outOfSync(sync) {
+  return (sync.run_id ?? null) !== ((S.run || {}).run_id ?? null) || sync.bricks !== (S.bricks || []).length;  // no loop health here
+}
+let resyncing = false;
+function resync() {
+  if (resyncing) return;
+  resyncing = true;
+  fetch("/api/state").then((r) => r.json()).then((st) => { adoptSnapshot(st); renderAll(); })
+    .catch(() => {}).finally(() => setTimeout(() => { resyncing = false; }, 2000));
+}
+
 function handle(msg) {
   switch (msg.type) {
     case "snapshot": case "run":
@@ -514,14 +525,18 @@ function handle(msg) {
       }
       if (msg.verdict.final && msg.verdict.verdict === "DEFECTIVE") beep();
       break;
-    case "devices": S.devices = msg.devices; renderDevices(); break;
+    case "devices":
+      S.devices = msg.devices; renderDevices();
+      if (msg.sync && outOfSync(msg.sync)) resync();      // a brick or loop-health message was lost: reload
+      break;
     case "brick":
       if (msg.row.brick === S.current.brick && S.current.stage) {   // the last stage (home) ends with the brick
         const sum = (S.current.stages || []).reduce((a, [, d]) => a + (d || 0), 0);
         S.current.stages = [...S.current.stages, [S.current.stage, Math.max(0, (msg.row.cycle_s || sum) - sum)]];
         S.current.stage = null;
       }
-      S.bricks.unshift(msg.row); S.bricks = S.bricks.slice(0, 200); S.kpis = msg.kpis;
+      if (!S.bricks.some((b) => b.brick === msg.row.brick)) { S.bricks.unshift(msg.row); S.bricks = S.bricks.slice(0, 200); }
+      S.kpis = msg.kpis;
       renderKpis(); renderBrick(); break;
     case "twin": {
       S.twin = msg.twin;

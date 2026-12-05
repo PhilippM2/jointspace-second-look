@@ -53,13 +53,18 @@ function apply(m: any): void {
   switch (m.type) {
     case "operator": s.operator = m.operator; break;
     case "alert": s.alerts = [m.alert, ...s.alerts].slice(0, 200); break;
-    case "devices": s.devices = m.devices; store.devHist = [...store.devHist, { t: Date.now(), d: m.devices }].slice(-120); break;
+    case "devices":
+      s.devices = m.devices; store.devHist = [...store.devHist, { t: Date.now(), d: m.devices }].slice(-120);
+      if (m.sync && outOfSync(s, m.sync)) resync();
+      break;
     case "twin":
       s.twin = m.twin; store.twinTick++;
       if (m.twin && !m.twin.error) store.twinHist = [...store.twinHist, { t: Date.now() / 1000, brick: s.current?.brick ?? null, stage: s.current?.stage ?? null, e: m.twin.effort, g: m.twin.gravity_share_est }].slice(-900);
       break;
     case "frame": s.frames = { ...s.frames, [m.view]: m.meta }; store.frameTick = { ...store.frameTick, [m.view]: Date.now() }; break;
-    case "brick": s.bricks = [m.row, ...s.bricks].slice(0, 200); s.kpis = m.kpis; break;
+    case "brick":                       // after a resync the brick may already be there: never count it twice
+      if (!s.bricks.some((b) => b.brick === m.row.brick)) s.bricks = [m.row, ...s.bricks].slice(0, 200);
+      s.kpis = m.kpis; break;
     case "loop_health": s.loop_health = m.loop_health; break;
     case "ladder_pass": s.ladder_passes = [...(s.ladder_passes || []), m.pass]; break;
     case "analysis": s.analysis = m.analysis; break;
@@ -71,6 +76,23 @@ function apply(m: any): void {
     default: break;
   }
   store.state = { ...s };
+}
+
+/** The server's run, brick count and last loop-health time against ours: a message was lost if they differ. */
+export function outOfSync(s: State, sync: { run_id: string | null; bricks: number; loop_health_t: number | null }): boolean {
+  if ((sync.run_id ?? null) !== (s.run?.run_id ?? null)) return true;
+  if (sync.bricks !== (s.bricks?.length ?? 0)) return true;
+  return (sync.loop_health_t ?? null) !== ((s.loop_health as any)?.t_wall ?? null);
+}
+
+let resyncing = false;
+/** Reload the whole state from /api/state (after a lost message); the device history is kept. */
+function resync(): void {
+  if (resyncing) return;
+  resyncing = true;
+  fetch("/api/state").then((r) => r.json()).then((st) => { store.state = st; emit(); })
+    .catch(() => { /* the next devices message tries again */ })
+    .finally(() => { setTimeout(() => { resyncing = false; }, 2000); });
 }
 
 let started = false;

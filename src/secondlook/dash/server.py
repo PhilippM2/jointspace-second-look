@@ -340,12 +340,20 @@ class Hub:
             self.loop.call_soon_threadsafe(_offer, q, msg)
 
 
+# Messages a newer one replaces (live pictures and gauges). Only these are dropped for a slow browser:
+# a lost brick, verdict, operator or loop_health message would leave the counters wrong until a reload.
+REPLACEABLE = frozenset({"twin", "devices", "frame", "stage"})
+
+
 def _offer(q: asyncio.Queue, msg: dict) -> None:
     if q.full():
-        try:
-            q.get_nowait()                              # drop the oldest: slow browsers never slow us down
-        except asyncio.QueueEmpty:
-            pass
+        items = []
+        while not q.empty():
+            items.append(q.get_nowait())
+        i = next((k for k, m in enumerate(items) if m.get("type") in REPLACEABLE), 0)
+        del items[i]                                    # the oldest replaceable one (else the oldest)
+        for m in items:
+            q.put_nowait(m)
     q.put_nowait(msg)
 
 
@@ -408,7 +416,10 @@ def make_app(cfg: CellConfig, subscribe: bool = True, control_timeout_s: float =
                     s = state.sampler.sample()
                     with state.lock:
                         state.devices = s
-                    hub.publish({"type": "devices", "devices": s})
+                        # the page checks these against what it has and reloads /api/state on a mismatch
+                        sync = {"run_id": state.run.get("run_id"), "bricks": len(state.bricks),
+                                "loop_health_t": (state.loop_health or {}).get("t_wall")}
+                    hub.publish({"type": "devices", "devices": s, "sync": sync})
                 except Exception:  # noqa: BLE001 - never let a counter kill the dashboard
                     log.exception("device sample failed")
                 time.sleep(1.0)

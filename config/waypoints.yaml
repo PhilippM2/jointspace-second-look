@@ -3,6 +3,6 @@ calibration_id: sha256:5bab35bc20eaa81d
 unit: normalized
 poses:
   home:
-    q: [5.958, -99.412, 99.541, -87.263, 95.652, 4.326]
-    recorded: '2026-12-05 05:12:45'
+    q: [6.038, -99.412, 99.265, -87.263, 95.704, 4.326]
+    recorded: '2026-12-05 06:43:06'
     note: home save

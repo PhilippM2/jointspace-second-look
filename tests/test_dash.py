@@ -207,3 +207,37 @@ def test_dashboard_loads_nothing_from_the_internet():
     hits = [f"{f.relative_to(static)}: {m.group(0)}" for f in static.rglob("*") if f.suffix in (".html", ".js", ".css")
             for m in pat.finditer(f.read_text(errors="replace"))]
     assert not hits, hits
+
+
+def test_a_full_browser_queue_drops_live_pictures_never_bricks():
+    import asyncio
+    from secondlook.dash.server import _offer
+    q = asyncio.Queue(maxsize=4)
+    for m in ({"type": "brick", "n": 1}, {"type": "twin", "n": 2}, {"type": "verdict", "n": 3}, {"type": "twin", "n": 4}):
+        q.put_nowait(m)
+    _offer(q, {"type": "loop_health", "n": 5})
+    got = [q.get_nowait()["n"] for _ in range(q.qsize())]
+    assert got == [1, 3, 4, 5]                                    # the oldest twin went, order kept
+    for m in ({"type": "brick", "n": 6}, {"type": "verdict", "n": 7}, {"type": "operator", "n": 8}, {"type": "alert", "n": 9}):
+        q.put_nowait(m)
+    _offer(q, {"type": "brick", "n": 10})
+    assert [q.get_nowait()["n"] for _ in range(q.qsize())] == [7, 8, 9, 10]   # nothing replaceable: the oldest
+
+
+def test_devices_message_carries_the_sync_counts(tmp_path):
+    """The page reloads /api/state when its brick count or run differs from these (a lost message)."""
+    cfg = _cfg(tmp_path, 56090)
+    app = make_app(cfg, subscribe=False)
+    ing = app.state.ingest
+    ing(Event("run_started", "r1", None, 1.0, 1.0, {"source": "mock"}))
+    ing(Event("brick_finished", "r1", 1, 2.0, 2.0, {"brick": 1, "verdict": "GOOD", "reason": "", "looks": [],
+                                                   "cycle_s": 9.7}))
+    ing(Event("loop_health", "r1", 1, 2.1, 2.1, {"level": "L0", "streak": 1}))
+    with TestClient(app) as c, c.websocket_connect("/ws") as ws:
+        snap = json.loads(ws.receive_text())
+        assert snap["state"]["kpis"]["sorted"] == 1
+        for _ in range(50):
+            m = json.loads(ws.receive_text())
+            if m["type"] == "devices":
+                break
+        assert m["sync"] == {"run_id": "r1", "bricks": 1, "loop_health_t": 2.1}
