@@ -124,6 +124,7 @@ function setOperator(op) {
   else if (isReplay()) text = st === "replay finished" ? "Replay finished" : `Replay${b ? " · brick " + b : ""}`;
   else if (st === "idle" && PAUSES.some((p) => (op.message || "").startsWith(p))) { text = op.message; cls = "stopped"; }
   else if ((st === "idle" || st === "unknown") && cameraMoved()) { text = "Camera moved, re-reference"; cls = "stopped"; }
+  else if (st === "idle" && /^finished after brick/.test(op.message || "")) text = op.message;   // why it stopped
   else if (st === "idle" || st === "unknown") text = "Ready, press Start";
   else if (st === "running") { text = `Running${b ? " · brick " + b : ""}`; cls = "running"; }
   else if (st === "finishing") { text = `Finishing brick ${b || ""}`.trim(); cls = "running"; }

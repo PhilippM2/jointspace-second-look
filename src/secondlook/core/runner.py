@@ -286,8 +286,8 @@ def run(cfg: CellConfig, opts: RunOptions, extra_sinks: Optional[list[Sink]] = N
             if opts.startup_only:
                 op.set("stopped", "startup-only run: first action done")
                 status = "startup_only"
-            if op.state == "running" and opts.wait_start:
-                pass                                         # Start arrived while the cell was being built: keep it
+            if op.state in ("running", "finishing") and opts.wait_start:
+                pass                     # Start or Sort one arrived while the cell was being built: keep it
             elif op.state != "stopped":
                 op.set("idle" if opts.wait_start else "running", "waiting for Start" if opts.wait_start else "auto start")
             while True:
@@ -432,8 +432,10 @@ def run(cfg: CellConfig, opts: RunOptions, extra_sinks: Optional[list[Sink]] = N
                             status = "stopped"
                             break
                         continue
-                    if op.state == "finishing":
-                        op.set("idle", f"finished after brick {rec.brick}")
+                    if op.state == "finishing":             # say which button ended it and how to go on
+                        op.set("idle", f"finished after brick {rec.brick}: " + (
+                            "Sort one brick sorts one brick only; press Start to keep sorting"
+                            if op.reason == "sort one brick" else "Finish after brick; press Start to go on"))
                         if not opts.interactive:
                             status = "stopped"
                             break

@@ -104,6 +104,7 @@ def test_start_finish_stop_reset_in_an_interactive_run(tmp_path):
     assert rep["ok"] and rep["state"] == "finishing"
     idle = _wait("idle")
     n = idle["brick"]
+    assert idle["reason"] == f"finished after brick {n}: Finish after brick; press Start to go on"
     time.sleep(0.5)
     assert request(ADDR, "status")["brick"] == n                  # finished after that brick, no more
     assert request(ADDR, "start")["ok"]
@@ -120,3 +121,41 @@ def test_start_finish_stop_reset_in_an_interactive_run(tmp_path):
     # the loop is still alive and controllable; end it like Ctrl+C would (stop + thread is daemon)
     request(ADDR, "stop")
     assert th.is_alive()
+
+
+def test_sort_one_pressed_during_startup_is_kept(tmp_path):
+    """Sort one arrived while the run was still measuring the idle baseline: it used to be overwritten by
+    'waiting for Start' and nothing was sorted. It must sort exactly one brick, then go idle."""
+    z = tmp_path / "powercap" / "intel-rapl:0"
+    z.mkdir(parents=True)
+    (z / "name").write_text("package-0\n")
+    (z / "energy_uj").write_text("1000\n")
+    cfg = load_config("config/cell.yaml")
+    A = "tcp://127.0.0.1:55977"                                    # own port: earlier loops still listen
+    cfg.transport.control, cfg.transport.events = A, "tcp://127.0.0.1:55978"
+    cfg.mock.time_scale = 0.03
+    cfg.energy.zone, cfg.energy.baseline_s = str(z), 2.0            # a slow startup: 2 s idle baseline
+    recs = []
+    opts = RunOptions(arm="mock", bricks=0, realtime=True, publish=False, db=str(tmp_path / "c.db"),
+                      quiet=True, interactive=True, wait_start=True)
+    th = threading.Thread(target=lambda: recs.extend(run(cfg, opts)), daemon=True)
+    th.start()
+    rep = None
+    for _ in range(100):                                          # the control channel answers during startup
+        rep = request(A, "status", timeout_s=0.2)
+        if rep:
+            break
+        time.sleep(0.02)
+    assert rep and rep["brick"] == 0
+    assert request(A, "sort_one")["state"] == "finishing"
+    end = time.time() + 15
+    while time.time() < end:
+        st = request(A, "status", timeout_s=1)
+        if st and st["state"] == "idle" and st["brick"] >= 1:
+            break
+        time.sleep(0.05)
+    assert st["brick"] == 1 and "finished after brick 1" in st["reason"]
+    assert "press Start to keep sorting" in st["reason"]                # says why it stopped and how to go on
+    time.sleep(0.5)
+    assert request(A, "status")["brick"] == 1                  # one brick only
+    request(A, "stop")

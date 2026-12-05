@@ -43,6 +43,26 @@ function Kpis({ s }: { s: State | null }) {
   );
 }
 
+/** Why the loop is not sorting (idle or stopped after a run): the loop's own reason, always visible. */
+export function whyStopped(s: State | null): string | null {
+  const st = opState(s), msg = s?.operator?.message || "";
+  if (!s?.run?.run_id || !msg || !["idle", "stopped", "no loop", "finished"].includes(st)) return null;
+  if (st === "idle" && /^(waiting for Start|auto start)$/.test(msg)) return null;   // never started: nothing to explain
+  return msg;
+}
+
+function WhyStopped({ s }: { s: State | null }) {
+  const why = whyStopped(s);
+  if (!why) return null;
+  const st = opState(s);
+  return (
+    <div className={`banner ${st === "idle" ? "info" : "warning"}`} role="status">
+      <span className="chip">{st === "idle" ? "IDLE" : st.toUpperCase()}</span>
+      <span style={{ flex: 1, minWidth: 0 }}>{why}</span>
+    </div>
+  );
+}
+
 function Banner({ s }: { s: State | null }) {
   const nav = useNavigate();
   const a = (s?.alerts || []).find((x) => ["critical", "error", "warning"].includes(x.level));
@@ -273,11 +293,13 @@ export default function CommandCenter() {
   const views = Object.keys(s?.run?.view_faces || {});
   return (<>
     <PageHead kicker="Live cell" title="Command Center" sub="Live sorting, what the cell decided and why, and the next action.">
-      <button className="btn" disabled={!(st === "idle" || st.includes("stop"))} onClick={() => send("sort_one")} title="allowed when idle or stopped">Sort one brick</button>
+      <button className="btn primary" disabled={!(st === "idle" || st === "stopped")} onClick={() => send("start")} title="keep sorting until Stop or Finish after brick (allowed when idle or stopped)">Start</button>
+      <button className="btn" disabled={!(st === "idle" || st === "stopped")} onClick={() => send("sort_one")} title="sort exactly one brick, then idle (allowed when idle or stopped)">Sort one brick</button>
       <button className="btn" disabled={st !== "idle"} onClick={() => send("analyze", { view: views.includes("side") ? "side" : views[0] })} title="allowed when idle">Analyze now</button>
       <button className="btn" disabled={st !== "running"} onClick={() => send("finish")} title="allowed while running">Finish after brick</button>
     </PageHead>
     <Kpis s={s} />
+    <WhyStopped s={s} />
     <Banner s={s} />
     <div className="grid" style={{ gridTemplateColumns: "1fr 1fr 0.92fr", gridTemplateRows: "minmax(0,1.2fr) minmax(0,0.72fr) minmax(0,0.75fr)" }}>
       <div style={{ gridColumn: 1, gridRow: "1 / 3", display: "grid", minHeight: 0 }}><Camera s={s} tick={frameTick} /></div>
