@@ -1,0 +1,12 @@
+{
+  "project_id": null,
+  "dataset_id": null,
+  "policy": "act",
+  "model_name": null,
+  "max_steps": 20000,
+  "batch_size": 8,
+  "val_split": 0.1,
+  "export_backends": ["openvino"],
+  "augment_images": true,
+  "training_target": "local"
+}

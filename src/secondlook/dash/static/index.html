@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Second Look · inspection cell</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<!-- One fixed 1920x1080 screen (layout of docs/design/dashboard_v5_reference.html), scaled to fit the window by app.js. -->
+<div id="screen">
+
+<header class="top">
+  <div class="brand">
+    <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><circle cx="16" cy="22" r="11" fill="none" stroke="#A9B3C1" stroke-width="3"/><circle cx="28" cy="22" r="11" fill="none" stroke="#E8ECF1" stroke-width="3"/></svg>
+    <div class="brandtext">
+      <h1>SECOND LOOK</h1>
+      <span>Joint Space</span>
+    </div>
+  </div>
+  <div class="kpis" id="kpis" aria-label="Results of this run"></div>
+  <div class="devs" id="devs" aria-label="Device activity: busy share and temperature"></div>
+  <div class="actions">
+    <span id="opchip" class="opchip" role="status"><span class="dot"></span><span id="optext">Ready, press Start</span></span>
+    <span id="mode" class="mode">—</span>
+    <button id="btn-start" type="button" class="btn">Start</button>
+    <button id="btn-finish" type="button" class="btn" hidden>Finish after brick</button>
+    <button id="btn-stop" type="button" class="btn stop" title="Stop now: Space or Esc">Stop · Space</button>
+    <button id="btn-more" type="button" class="btn more" aria-expanded="false" aria-controls="drawer">Controls</button>
+  </div>
+</header>
+
+<div id="drawer" class="drawer" hidden aria-label="Operator controls">
+  <div class="drow">
+    <button id="btn-reset" type="button" class="btn">Reset to home</button>
+    <button id="btn-reref" type="button" class="btn" title="Recapture the camera reference (empty views, arm at home)">Re-reference camera</button>
+    <label class="mute"><input type="checkbox" id="mute"> mute alarm</label>
+    <span class="hint">Stop now: <kbd>Space</kbd> or <kbd>Esc</kbd></span>
+  </div>
+  <div class="drow">
+    <input id="instr" type="text" placeholder="policy instruction, e.g. pick the brick and present it" aria-label="policy instruction">
+    <button id="btn-instr" type="button" class="btn">Run once</button>
+  </div>
+  <div id="instrwhy" class="instrwhy" hidden></div>
+  <button id="btn-kill" type="button" class="btn kill" hidden>Force-kill robot loop</button>
+  <div id="ctlmsg" class="ctlmsg" role="status"></div>
+  <h3>Alerts</h3>
+  <ul id="alerts" class="alerts"></ul>
+</div>
+<div id="toast" class="toast" hidden role="alert"></div>
+
+<section id="p-camera" class="panel" aria-label="What the camera sees">
+  <div class="ph"><h2>What the camera sees</h2><span class="pn" id="camnote">—</span></div>
+  <div class="cam">
+    <img id="camimg" alt="latest inspection frame" hidden>
+    <div id="camph" class="camph"><span class="big">No frame yet</span><span>The image of each look appears here.</span></div>
+    <span id="camtag" class="camtag">—</span>
+    <span id="heattag" class="heattag" hidden>heatmap on</span>
+  </div>
+  <div class="camfoot">
+    <div class="camlines">
+      <span id="camtitle" class="camtitle">Waiting for a brick</span>
+      <span id="camline1" class="mono2">—</span>
+      <span id="camline2" class="mono2">—</span>
+    </div>
+    <div class="camscore"><span id="camscore">—</span><span class="lbl">anomaly score</span></div>
+  </div>
+</section>
+
+<section id="p-faces" class="panel" aria-label="Faces checked">
+  <div class="ph"><h2>Faces checked</h2><span class="pn">the brick, unfolded</span></div>
+  <div class="net" id="net"></div>
+  <div class="facefoot">
+    <span class="frac" id="facefrac">3<span>/6</span></span>
+    <div class="fftext">
+      <span class="ffhead" id="ffhead">faces inspected on every brick</span>
+      <span class="ffsub" id="ffsub">Blind: the two gripped sides and the bottom. A defect only there escapes.</span>
+    </div>
+  </div>
+</section>
+
+<section id="p-decision" class="panel" aria-label="Decision">
+  <div class="ph"><h2>Decision</h2><span class="pn">decide() on CPU · time not measured</span></div>
+  <div class="vrow">
+    <div class="vcol">
+      <span id="vlabel" class="vlabel">VERDICT</span>
+      <span id="vbig" class="vbig">—</span>
+    </div>
+    <span id="vchip" class="vchip" hidden></span>
+  </div>
+  <p id="vwhy" class="vwhy"></p>
+  <div id="axis"></div>
+  <div class="legend">
+    <span><i class="lg dot" style="background:#5AA2F0"></i>earlier brick, sorted good</span>
+    <span><i class="lg dot" style="background:#FF8A3D"></i>sorted defective</span>
+    <span><i class="lg ring"></i>rejected while still unsure</span>
+    <span id="axisnote"></span>
+  </div>
+</section>
+
+<section id="p-timeline" class="panel" aria-label="Cycle timeline">
+  <div class="ph"><h2 id="tltitle">Cycle timeline</h2><span class="pn">one time axis: what happened, on which chip, at what effort</span></div>
+  <div id="timeline"></div>
+</section>
+
+<section id="p-twin" class="panel" aria-label="Arm twin">
+  <div class="ph"><h2>Arm twin</h2><span class="pn" id="twinnote">no telemetry yet</span></div>
+  <div id="twin"></div>
+  <div class="twinfoot">
+    <div class="legend">
+      <span><i class="lg bar"></i>measured effort</span>
+      <span><i class="lg tick"></i>physics estimate</span>
+    </div>
+    <span id="twintext" class="ffsub">Measured effort is servo load as a share of stall. The physics estimate is the gravity load of the MuJoCo model at this pose.</span>
+  </div>
+</section>
+
+</div>
+<script type="module" src="/static/app.js"></script>
+</body>
+</html>

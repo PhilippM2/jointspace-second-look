@@ -1,0 +1,18 @@
+trial,brick_id,truth,defect_face,cell,seen,scenario,note
+1,B01,good,,B2,yes,plain,
+2,B07,defective,front,A3,yes,plain,
+3,B02,good,,B2,yes,container,open tray with 2 cm walls on the mark
+4,B08,defective,back,B2,yes,container,open tray with 2 cm walls on the mark
+5,B03,good,,A1,yes,multi,3 bricks on the table at once (A1 A2 A3): pick until the top view is empty
+6,B09,defective,studs,A2,yes,multi,3 bricks on the table at once (A1 A2 A3)
+7,B04,good,,A3,yes,multi,3 bricks on the table at once (A1 A2 A3)
+8,B05,good,,C2,no,distractor,M3 screw next to the brick
+9,B10,defective,front,B1,yes,distractor,roll of tape 8 cm behind the brick
+10,B06,good,,B3,yes,surface,blue felt mat instead of the white board
+11,B11,defective,back,C1,no,surface,wood board instead of the white board
+12,X01,defective,,B2,yes,foreign_item,a bottle cap (not a brick); expected bin REVIEW with bins 3 (DEFECTIVE with bins 2)
+13,X02,defective,,B3,no,foreign_item,a 2x2 brick of another make; expected bin REVIEW with bins 3 (DEFECTIVE with bins 2)
+14,B12,good,,B2,yes,tilted,brick on a 15 degree wedge on the cell
+15,B13,defective,front,B2,yes,tilted,brick on a 15 degree wedge on the cell
+16,B14,good,,B3,yes,occluded,a box partly hides the brick from the top camera
+17,B15,defective,back,B3,no,occluded,a box partly hides the brick from the top camera

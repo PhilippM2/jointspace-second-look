@@ -1,0 +1,202 @@
+"""Live device activity for the dashboard's top bar: busy share and temperature of CPU, iGPU and NPU.
+
+System counters are used where a normal user can read them (no sudo, ever):
+  CPU busy      /proc/stat
+  CPU temp      hwmon coretemp (Intel) or k10temp/zenpower (AMD)
+  iGPU busy     amdgpu gpu_busy_percent (AMD). Intel i915/xe expose no busy counter without root (perf PMU)
+  iGPU temp     hwmon amdgpu. Intel iGPUs have no separate sensor (they share the package temperature)
+  NPU busy      intel_vpu npu_busy_time_us (accel device)
+  NPU temp      no sensor
+Where no counter is readable, the busy share is derived from our own inference: the summed latency of the
+looks that ran on that device in the last `window_s` seconds, divided by the window. It is labelled
+"ours": other processes on that device are not counted.
+
+Every entry also splits the load: `ours` is our own share (CPU: CPU time of the robot loop and this server
+from /proc/<pid>/stat over all cores; iGPU/NPU: our inference time share) and `other` = the system counter
+minus ours (other programs: desktop, browser, ...), or None where there is no system counter.
+"""
+from __future__ import annotations
+
+import os
+import threading
+import time
+from collections import deque
+from pathlib import Path
+from typing import Optional
+
+SYS = Path("/sys")
+CPU_HWMON = ("coretemp", "k10temp", "zenpower", "cpu_thermal")
+
+
+def _read(p: Path) -> Optional[str]:
+    try:
+        return p.read_text().strip()
+    except (OSError, ValueError):
+        return None
+
+
+def _hwmon(sys_root: Path, names: tuple[str, ...]) -> Optional[Path]:
+    base = sys_root / "class" / "hwmon"
+    if not base.is_dir():
+        return None
+    for h in sorted(base.iterdir()):
+        if _read(h / "name") in names and (h / "temp1_input").exists():
+            return h / "temp1_input"
+    return None
+
+
+def _temp_c(p: Optional[Path]) -> Optional[float]:
+    v = _read(p) if p else None
+    try:
+        return round(int(v) / 1000.0, 1) if v is not None else None
+    except ValueError:
+        return None
+
+
+class DeviceSampler:
+    def __init__(self, sys_root: Path = SYS, proc_stat: Path = Path("/proc/stat"), window_s: float = 5.0,
+                 clock=time.monotonic) -> None:
+        self.sys, self.proc_stat, self.window_s, self.clock = Path(sys_root), Path(proc_stat), window_s, clock
+        self.lock = threading.Lock()
+        self.ours: dict[str, deque] = {"CPU": deque(), "GPU": deque(), "NPU": deque()}
+        self.used: set[str] = set()                       # devices our views run on (this run)
+        self._cpu_prev: Optional[tuple[int, int]] = None
+        self._npu_prev: Optional[tuple[float, int]] = None
+        self.cpu_temp = _hwmon(self.sys, CPU_HWMON)
+        self.gpu_busy, self.gpu_temp, self.gpu_driver = self._find_igpu()
+        self.npu_busy = self._find_npu()
+        self.last: dict = {}
+        self.pids: set[int] = {os.getpid()}                # our processes: this server, plus the robot loop
+        self._pid_prev: dict[int, tuple[float, int]] = {}
+        self.ncpu = os.cpu_count() or 1
+        self.tick = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
+
+    # ------------------------------------------------------------------ discovery
+    def _find_igpu(self) -> tuple[Optional[Path], Optional[Path], Optional[str]]:
+        drm = self.sys / "class" / "drm"
+        if not drm.is_dir():
+            return None, None, None
+        driver = None
+        for card in sorted(drm.glob("card[0-9]*")):
+            if "-" in card.name:
+                continue
+            dev = card / "device"
+            drv = (dev / "driver").resolve().name if (dev / "driver").exists() else None
+            if drv == "amdgpu" and (dev / "gpu_busy_percent").exists():
+                return dev / "gpu_busy_percent", _hwmon(self.sys, ("amdgpu",)), "amdgpu"
+            if drv in ("i915", "xe"):
+                driver = drv
+        return None, None, driver
+
+    def _find_npu(self) -> Optional[Path]:
+        acc = self.sys / "class" / "accel"
+        if not acc.is_dir():
+            return None
+        for a in sorted(acc.iterdir()):
+            p = a / "device" / "npu_busy_time_us"
+            if _read(p) is not None:
+                return p
+        return None
+
+    # ------------------------------------------------------------------ our inference
+    def set_devices(self, devices: set[str]) -> None:
+        with self.lock:
+            self.used = {d for d in devices if d in self.ours}
+
+    def note_inference(self, device: str, ms: float, t: Optional[float] = None) -> None:
+        if device not in self.ours or ms is None:
+            return
+        with self.lock:
+            self.ours[device].append((self.clock() if t is None else t, float(ms)))
+
+    def _ours_share(self, device: str, now: float) -> float:
+        lo = now - self.window_s
+        kept = [(t, ms) for t, ms in self.ours[device] if t >= lo]     # samples may arrive out of order
+        self.ours[device] = deque(kept)
+        return min(1.0, sum(ms for _, ms in kept) / 1000.0 / self.window_s)
+
+    def set_robot_pid(self, pid: Optional[int]) -> None:
+        with self.lock:
+            self.pids = {os.getpid()} | ({int(pid)} if pid else set())
+
+    def _ours_cpu(self, now: float) -> Optional[float]:
+        """CPU time of our processes over all cores since the last sample (None on the first sample)."""
+        total, have = 0.0, False
+        for pid in list(self.pids):
+            st = _read(Path(f"/proc/{pid}/stat"))
+            if not st:
+                self._pid_prev.pop(pid, None)
+                continue
+            f = st.rsplit(")", 1)[-1].split()
+            ticks = int(f[11]) + int(f[12])                 # utime + stime
+            prev, self._pid_prev[pid] = self._pid_prev.get(pid), (now, ticks)
+            if prev is None or now <= prev[0]:
+                continue
+            total += (ticks - prev[1]) / self.tick / (now - prev[0]) / self.ncpu
+            have = True
+        return round(min(1.0, max(0.0, total)), 3) if have else None
+
+    # ------------------------------------------------------------------ one sample
+    def _cpu_busy(self) -> Optional[float]:
+        line = (_read(self.proc_stat) or "").split("\n")[0].split()
+        if not line or line[0] != "cpu":
+            return None
+        v = [int(x) for x in line[1:]]
+        total, idle = sum(v[:8]), v[3] + (v[4] if len(v) > 4 else 0)
+        prev, self._cpu_prev = self._cpu_prev, (total, idle)
+        if prev is None or total <= prev[0]:
+            return None
+        return round(1.0 - (idle - prev[1]) / (total - prev[0]), 3)
+
+    def _npu_share(self, now: float) -> Optional[float]:
+        v = _read(self.npu_busy) if self.npu_busy else None
+        if v is None:
+            return None
+        prev, self._npu_prev = self._npu_prev, (now, int(v))
+        if prev is None or now <= prev[0]:
+            return None
+        return round(min(1.0, (int(v) - prev[1]) / 1e6 / (now - prev[0])), 3)
+
+    def _entry(self, dev: str, busy: Optional[float], src: str, temp: Optional[float], temp_why: str,
+               busy_why: str, now: float) -> dict:
+        if busy is None and src != "pending":
+            if dev in self.used:                           # no counter: derive from our own inference
+                busy, src = round(self._ours_share(dev, now), 3), "ours"
+            else:
+                src = "none"
+        ours = self._ours_cpu_now if dev == "CPU" else round(self._ours_share(dev, now), 3)
+        if src == "ours":
+            ours = busy
+        other = round(max(0.0, busy - (ours or 0.0)), 3) if src == "system" and busy is not None else None
+        return {"busy": busy, "busy_src": src, "busy_why": busy_why if src in ("ours", "none") else "",
+                "ours": ours, "other": other,
+                "temp_c": temp, "temp_why": "" if temp is not None else temp_why}
+
+    def sample(self) -> dict:
+        now = self.clock()
+        with self.lock:
+            cpu = self._cpu_busy()
+            self._ours_cpu_now = self._ours_cpu(now)
+            out = {"CPU": self._entry("CPU", cpu, "system" if cpu is not None else "pending",
+                                      _temp_c(self.cpu_temp), "no CPU sensor readable", "", now)}
+            if self.gpu_busy is not None:
+                g = _read(self.gpu_busy)
+                gb = round(int(g) / 100.0, 3) if g and g.isdigit() else None
+                out["GPU"] = self._entry("GPU", gb, "system", _temp_c(self.gpu_temp), "no iGPU sensor",
+                                         "", now)
+            else:
+                why = (f"{self.gpu_driver}: busy needs the perf PMU (root)" if self.gpu_driver
+                       else "no integrated GPU counter")
+                out["GPU"] = self._entry("GPU", None, "", None,
+                                         "Intel iGPU has no own sensor" if self.gpu_driver else "no iGPU sensor",
+                                         why, now)
+            n = self._npu_share(now)
+            if self.npu_busy is not None:
+                out["NPU"] = self._entry("NPU", n, "system" if n is not None else "pending", None,
+                                         "no NPU sensor", "", now)
+            else:
+                out["NPU"] = self._entry("NPU", None, "", None, "no NPU sensor", "no NPU counter (no NPU or no intel_vpu)", now)
+            out["gpu_driver"] = self.gpu_driver
+            out["window_s"] = self.window_s
+            self.last = out
+            return out

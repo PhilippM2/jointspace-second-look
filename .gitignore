@@ -1,0 +1,67 @@
+.venv/
+.venv-train/
+.venv-robot/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+.ov_cache/
+/data/
+/models/
+/runs/
+/reports/
+/logs/
+/experiments/
+*.ckpt
+*.xml.bak
+.env
+work/
+/data_sim/
+/data_sim_staged/
+/work_sim/
+/work_sim_staged/
+/bundle/
+/MUJOCO_LOG.TXT
+/submission/
+/usb_payload/
+/datasets/
+/pre_trained/
+
+# --- added for GitHub push ---
+# env files, keys, tokens
+.env.*
+!.env.example
+*.env
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+*.token
+secrets.*
+credentials*.json
+# python / node / venvs
+**/__pycache__/
+node_modules/
+venv/
+.venv*/
+env/
+# logs
+logs/
+*.log
+# datasets
+datasets/
+dataset/
+# model weights
+*.pt
+*.pth
+*.safetensors
+*.ckpt
+*.bin
+# databases
+*.db
+# backups
+*.bak

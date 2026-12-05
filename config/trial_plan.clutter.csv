@@ -1,0 +1,6 @@
+trial,brick_id,truth,defect_face,cell,seen,scenario,note
+1,B01,good,,B2,yes,distractor,second brick (other colour) 5 cm to the left
+2,B07,defective,front,A3,yes,distractor,M3 screw next to the brick
+3,B03,good,,C2,no,distractor,paper scrap partly under the brick
+4,B09,defective,back,B1,yes,distractor,roll of tape 8 cm behind the brick
+5,B05,good,,C3,no,distractor,cable lying across the cell edge

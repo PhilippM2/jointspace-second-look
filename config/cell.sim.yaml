@@ -1,0 +1,112 @@
+# DEV ONLY: the MuJoCo simulated SO-101 (physicalai-mujoco start --profile so101 --scene single_pick_place
+#   --no-gui --seed 0 --http-port 18080). The event station uses config/cell.yaml.
+# Validated on load; a bad key fails with its path and what a valid value looks like.
+# Joint values are in the robot interface's units (normalized: body -100..100, gripper 0..100).
+
+station: sim
+camera_setup: three            # three | top_wrist | top_inspection
+
+# Physical cameras that OUR process opens (never one the policy runtime already holds).
+# Use stable /dev/v4l/by-id/... paths. `secondlook cameras lock` fills `controls`.
+cameras: {}
+
+views:
+  - name: top
+    when: before_pick          # brick on the table, arm at home
+    frame_source: mjpeg:http://127.0.0.1:18080/cameras/overview/frame.jpg
+    faces: [studs]
+    roi: [300, 250, 90, 80]
+    staged_roi: [375, 250, 90, 80]   # flow: staged - the cube on the staging mark (0.28, -0.10), measured in the sim
+    staged_model: models/sim_top_staged   # flow: staged - trained on images at the mark (sim_capture.py --staged)
+    model: models/sim_top
+    device: CPU                # set from `secondlook inspect bench` results (NPU|GPU|CPU)
+    precision: FP16
+  - name: side
+    when: held                 # brick held at the inspect waypoint
+    frame_source: mjpeg:http://127.0.0.1:18080/cameras/overview/frame.jpg
+    faces: [front, back]       # one per look, 180 degree roll between looks
+    roi: [335, 235, 110, 100]
+    model: models/sim_side
+    device: CPU                # set from `secondlook inspect bench` results (NPU|GPU|CPU)
+    precision: INT8
+
+decision:
+  threshold: 0.5               # only used without a calibrated model (mock); models carry their own
+  uncertain_margin: 0.08
+  max_looks: 4
+  require_faces: 3             # studs + front + back
+  roll_deg: 180
+  max_regrasps: 2
+  rule: per_face_median        # per-face median of repeated looks; legacy_max = the seed's max over all looks
+  max_relooks_per_face: 2      # an unsure face is looked at again up to 2 more times; still unsure -> reject
+  relook_wiggle_deg: 8         # small wrist wiggle before a re-look (train and validate with these poses too)
+
+arm:
+  serial_port: /dev/ttyACM0
+  calibration: null            # path to the follower's LeRobot calibration JSON
+  unit: normalized
+  control_hz: 30               # = the demos' fps (30); a loaded policy export's fps replaces it
+  sim_robot_name: mujoco-so101-follow
+  sim_http: http://127.0.0.1:18080
+  telemetry_hz: 5
+  waypoints: config/waypoints.sim.yaml
+  gripper:
+    open: 60
+    closed_cmd: 0
+    on_brick: 25               # measured in the sim: closed on the 4 cm cube
+    on_nothing: 0              # measured in the sim: closed on nothing
+  safety:
+    max_speed: [60, 60, 60, 80, 120, 150]   # units per second, per joint
+    max_step: [3, 3, 3, 4, 6, 8]            # units per control tick, per joint
+    limit_margin: 2
+    tracking_error_max: 15
+    tracking_error_s: 0.5
+    stage_timeout_s: 30
+    first_run_speed_scale: 0.3
+
+pick:
+  mode: scripted               # policy | scripted
+  policy_export: null          # Studio export directory (contains runtime.yaml, exports/openvino)
+  policy_device: GPU
+  policy_cameras: [overview, wrist]   # the sim ACT export (work_sim/act_export)
+  policy_task: null
+  present_seen_s: 3.0
+  present_timeout_s: 40
+
+flow: direct                   # direct | staged (staged: pick -> set down at the mark -> top look -> pick from the mark)
+
+scenes:                        # scenes beyond one brick on a clear table (trial plan `scenario` column)
+  foreign_score: 0.9           # a reject scoring at/above this is reported "not a known good brick" (reason text only)
+  until_top_empty: true        # auto cycle ends when the top view sees nothing on the table
+  stop_on_failed_pick: true    # pick failed after max_regrasps: stop with "Could not pick, operator needed"
+
+bowls:
+  good: good                   # waypoints above_good / drop_good
+  defect: bad                  # waypoints above_bad / drop_bad
+  review: review               # waypoints above_review / drop_review (bins: 3)
+bins: 3                        # 3: GOOD, DEFECTIVE, REVIEW (still unsure after the re-looks, or not a known brick)
+                               # 2: GOOD and DEFECTIVE only (unsure and unknown items go to DEFECTIVE, as before)
+
+transport:
+  events: tcp://127.0.0.1:5556
+  control: tcp://127.0.0.1:5557
+  hwm: 50
+
+logging:
+  db: runs/sim.db
+  media_dir: runs/media
+  telemetry_hz: 5
+
+dashboard:
+  host: 127.0.0.1
+  port: 8050
+
+studio:
+  url: http://127.0.0.1:7860   # Physical AI Studio backend (REST API)
+
+mock:
+  defect_rate: 0.4
+  subtle_rate: 0.3
+  pick_fail_rate: 0.1
+  seed: 0
+  latency_ms: 6.0

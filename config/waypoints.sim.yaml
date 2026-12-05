@@ -1,0 +1,56 @@
+# Recorded by `secondlook waypoints record`. Values in robot units.
+calibration_id: sim:so101
+unit: normalized
+poses:
+  home:
+    q: [0.0, -95.0, 90.0, 60.0, 0.0, 10.0]
+    recorded: '2026-12-01 23:38:47'
+    note: 'sim: folded'
+  above_pick:
+    q: [-11.672, 11.844, -17.925, 100.0, 0.0, 60.0]
+    recorded: '2026-12-01 23:38:47'
+    note: sim IK target (0.26, 0.05, 0.08), residual 1.4 mm
+  pick:
+    q: [-11.616, 14.759, 5.341, 73.757, 0.0, 60.0]
+    recorded: '2026-12-01 23:38:47'
+    note: sim IK target (0.26, 0.05, 0.018), residual 0.2 mm
+  above_good:
+    q: [51.843, 47.429, -76.242, 96.7, 0.0, 60.0]
+    recorded: '2026-12-01 23:38:47'
+    note: sim IK target (0.22, -0.28, 0.1), residual 6.5 mm
+  drop_good:
+    q: [51.843, 55.461, -76.242, 94.015, 0.0, 60.0]
+    recorded: '2026-12-01 23:38:47'
+    note: sim IK target (0.22, -0.28, 0.06), residual 5.1 mm
+  above_bad:
+    q: [-51.969, 47.429, -76.242, 96.7, 0.0, 60.0]
+    recorded: '2026-12-01 23:38:47'
+    note: sim IK target (0.22, 0.28, 0.1), residual 6.5 mm
+  drop_bad:
+    q: [-51.969, 55.461, -76.242, 94.015, 0.0, 60.0]
+    recorded: '2026-12-01 23:38:47'
+    note: sim IK target (0.22, 0.28, 0.06), residual 5.1 mm
+  inspect:
+    q: [-0.128, -66.116, 16.006, 87.456, -56.0, 60.0]
+    recorded: '2026-12-01 23:38:47'
+    note: sim IK target (0.2, 0.0, 0.22), residual 0.0 mm
+  above_mark:
+    q: [22.033, 21.514, -32.274, 100.0, 0.0, 60.0]
+    recorded: '2026-12-04 02:17:31'
+    note: sim IK target (0.26, -0.1, 0.08), residual 12.3 mm
+  mark:
+    q: [21.974, 22.699, -6.812, 77.787, 0.0, 60.0]
+    recorded: '2026-12-04 02:17:31'
+    note: sim IK target (0.26, -0.1, 0.018), residual 0.3 mm
+  pick_mark:
+    q: [24.915, 14.841, 5.219, 73.795, 0.0, 60.0]
+    recorded: '2026-12-04 02:39:45'
+    note: sim IK target (0.24, -0.105, 0.018), residual 0.2 mm
+  above_review:
+    q: [-61.833, 3.63, -15.267, 100.0, 0.0, 60.0]
+    recorded: '2026-12-04 07:53:05'
+    note: sim IK target (0.12, 0.2, 0.1), residual 10.1 mm
+  drop_review:
+    q: [-61.833, 3.758, 6.488, 82.623, 0.0, 60.0]
+    recorded: '2026-12-04 07:53:05'
+    note: sim IK target (0.12, 0.2, 0.05), residual 0.4 mm

@@ -1,0 +1,32 @@
+# DEV / M8 smoke test: a deliberately tiny ACT on scripted sim demos (scripts/dev/sim_record_demos.py).
+#   cd <repo> && physicalai fit --config config/dev/act_sim_smoke.yaml     (Studio env, which has physicalai-train)
+# Trains on episodes 0..24 only (exercises the episode-subset path, RECON Q6); 25..29 stay unseen.
+model:
+  class_path: physicalai.policies.ACT
+  init_args:
+    chunk_size: 15                 # 1 s of actions at 15 fps
+    n_action_steps: 15
+    image_size: [128, 128]
+    dim_model: 256
+    n_heads: 4
+    dim_feedforward: 1024
+    n_encoder_layers: 2
+    n_vae_encoder_layers: 2
+    optimizer_lr: 1.0e-4
+    optimizer_lr_backbone: 1.0e-5
+data:
+  class_path: physicalai.data.lerobot.LeRobotDataModule
+  init_args:
+    repo_id: local/sim-present
+    root: work_sim/demos
+    episodes: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+    train_batch_size: 16
+    num_workers: 2
+    data_format: physicalai
+trainer:
+  max_steps: 1500
+  accelerator: auto
+  devices: 1
+  precision: 32
+  log_every_n_steps: 50
+  default_root_dir: work_sim/act_smoke
