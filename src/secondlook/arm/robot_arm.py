@@ -258,10 +258,10 @@ class RobotArm:
         self._at = "home"
         return "moved"
 
-    def gripper(self, value: float, stage: str) -> None:
+    def gripper(self, value: float, stage: str, speed_scale: float = 1.0) -> None:
         q = self.commanded.copy()
         q[GRIPPER] = value
-        self.move_to(q, stage, settle_s=0.5, settle_tol=1e9)
+        self.move_to(q, stage, speed_scale=speed_scale, settle_s=0.5, settle_tol=1e9)
 
     # ------------------------------------------------------------------ Arm protocol
     def next_brick(self) -> None:

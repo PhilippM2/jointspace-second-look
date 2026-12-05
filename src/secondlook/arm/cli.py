@@ -1,4 +1,4 @@
-"""`secondlook waypoints record|list|goto|play|sim-generate` and `secondlook relax`."""
+"""`secondlook waypoints record|list|goto|play|sim-generate`, `secondlook gripper` and `secondlook relax`."""
 from __future__ import annotations
 
 import argparse
@@ -110,6 +110,46 @@ def sim_generate(cfg, force: bool) -> int:
     wp.save()
     print(f"saved {wp.path} (calibration sim:so101)")
     return 0
+
+
+def gripper_target(cfg, target: str) -> tuple[float, str]:
+    """open -> arm.gripper.open; close -> arm.gripper.closed_cmd (what every grasp in the loop commands);
+    a number -> that many gripper units (0..100)."""
+    g = cfg.arm.gripper
+    if target == "open":
+        return float(g.open), "arm.gripper.open"
+    if target == "close":
+        return float(g.closed_cmd), "arm.gripper.closed_cmd"
+    try:
+        v = float(target)
+    except ValueError:
+        raise SystemExit(f"gripper: expected open, close or a number 0..100, got {target!r}") from None
+    if not 0.0 <= v <= 100.0:
+        raise SystemExit(f"gripper: {v} is outside the gripper range 0..100")
+    return v, "value"
+
+
+@command
+def add_gripper(sub: argparse._SubParsersAction) -> None:
+    p = sub.add_parser("gripper", help="open or close the jaws only (joints 1-5 hold where they are)")
+    p.add_argument("target", help="open, close, or a value in gripper units (0..100)")
+    p.add_argument("--arm", choices=["sim", "real"], required=True)
+    p.add_argument("--speed", type=float, default=0.5, help="speed scale")
+
+    def run(a: argparse.Namespace) -> int:
+        cfg = _load(a)
+        value, src = gripper_target(cfg, a.target)
+        arm, _ = _arm(cfg, a.arm)
+        arm.connect()
+        try:
+            before = float(arm.measured[5])
+            arm.gripper(value, f"gripper {a.target}", speed_scale=a.speed)   # commanded joints 1-5 = measured
+            print(f"gripper {a.target} = {value:g} ({src}): measured {before:.1f} -> {float(arm.measured[5]):.1f}")
+        finally:
+            arm.hold()
+            arm.robot.disconnect()
+        return 0
+    p.set_defaults(func=run)
 
 
 @command
