@@ -245,6 +245,12 @@ def router(cfg: CellConfig) -> APIRouter:
                 "pick": [{"scenario": k, **wilson(v[0], v[1]).as_dict()} for k, v in scen.items()],
                 "pick_mock": any(p_["source"] == "mock" for p_ in prow)}
 
+    @r.get("/inspect_status")
+    def inspect_status() -> dict:
+        """`inspect all`: running / done / failed / stopped, view, step, elapsed time, final metrics."""
+        from ..inspect_train.status import read_status
+        return read_status(db)
+
     @r.get("/training")
     def training() -> dict:
         """Training ledger (`studio train` .. `eval policy`), the datasets it used, the last `dataset check`

@@ -34,6 +34,52 @@ function Curve({ pts }: { pts: Pt[] }) {
   );
 }
 
+/** `inspect all` status from <db dir>/inspect_status.json, polled every 2 s while the page is open. */
+function InspectCard() {
+  const [st, setSt] = useState<any>(null);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    let live = true;
+    const poll = () => getJSON("/api/inspect_status", 1500).then((v) => live && setSt(v)).catch(() => live && setSt({ state: "error" }));
+    poll();
+    const id = setInterval(() => { poll(); setNow(Date.now()); }, 2000);
+    return () => { live = false; clearInterval(id); };
+  }, []);
+  const s = st?.state;
+  const run = s === "running";
+  const el = run && st.started_wall ? now / 1000 - st.started_wall : st?.elapsed_s;
+  const dur = (x: number | null | undefined) => x === null || x === undefined ? "—" : x < 60 ? `${Math.round(x)} s` : `${Math.floor(x / 60)} min ${Math.round(x % 60)} s`;
+  const m = st?.metrics;
+  const label = run ? "TRAINING RUNNING" : s === "done" ? "TRAINING DONE" : s === "failed" ? "TRAINING FAILED" : s === "stopped" ? "TRAINING STOPPED" : "";
+  const color = run ? "var(--ok)" : s === "done" ? "var(--good)" : "var(--warn)";
+  const v = (x: any, f?: (y: number) => string) => x === null || x === undefined ? NM : f ? f(x) : String(x);
+  const cells: [string, string][] = m ? [
+    ["Trained on", v(m.n_train, (y) => `${y} images`)], ["Train time", v(m.train_s, (y) => dur(y))],
+    ["Threshold", v(m.threshold, (y) => y.toPrecision(4))], ["Margin", v(m.margin_norm, (y) => y.toFixed(3))],
+    ["AUROC", v(m.auroc, (y) => y.toFixed(3))], ["Missed / FR", m.missed === null || m.missed === undefined ? NM : `${m.missed} missed · ${m.false_rejects ?? "?"} FR`],
+    ["INT8", v(m.int8)], ["Wiggle check", v(m.wiggle_check)],
+  ] : [];
+  return (
+    <Card title="Inspection training" meta={st?.view ? `inspect all · view ${st.view}` : ""}>
+      {!s || s === "none" ? <Empty>No <span className="mono">&nbsp;secondlook inspect all --view &lt;view&gt;&nbsp;</span> run yet on this laptop.</Empty>
+        : s === "error" ? <Empty>Could not read the training status.</Empty> : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, height: "100%", overflowY: "auto" }}>
+          <div className="row" style={{ gap: 10, alignItems: "baseline" }}>
+            <b style={{ color }}>{label}</b>
+            <span className="mono">{dur(el)}</span>
+            {st.step && <span className="muted mono" style={{ fontSize: 11.5 }}>{run ? "step" : "last step"} {st.step} ({(st.step_index ?? 0) + 1}/{st.steps?.length ?? "?"})</span>}
+          </div>
+          {st.error && <div className="mono" style={{ fontSize: 11, color: "var(--warn)" }}>{st.error}</div>}
+          {s === "done" && !m && <div className="muted" style={{ fontSize: 11.5 }}>Finished, but no metadata.json was found: metrics {NM}.</div>}
+          {m?.synthetic_defects && <div style={{ fontSize: 11, color: "var(--warn)" }}>Validation used SYNTHETIC defects: missed-defect rate on real defects {NM}.</div>}
+          {m && <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px 12px" }}>{cells.map(([l, x]) => (
+            <div key={l} style={{ minWidth: 0 }}><div className="faint" style={{ fontSize: 9.5, letterSpacing: ".1em", textTransform: "uppercase" }}>{l}</div><div className="mono" title={x} style={{ fontSize: 12, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", color: x === NM ? "var(--faint)" : undefined }}>{x}</div></div>))}</div>}
+          {(st.warnings || []).map((w: string) => <div key={w} style={{ fontSize: 11, color: "var(--warn)" }}>{w}</div>)}
+        </div>)}
+    </Card>
+  );
+}
+
 export default function Training() {
   const [t, setT] = useState<any>(null);
   const [models, setModels] = useState<any[] | null>(null);
@@ -48,6 +94,7 @@ export default function Training() {
   const tot = ds.reduce((a, d) => [a[0] + d.episodes, a[1] + d.kept], [0, 0]);
   return (<>
     <PageHead kicker="Data and models" title="Training" sub="What was recorded, what was dropped before training, every training run, and how success grew with data." />
+    <div style={{ marginBottom: 12 }}><InspectCard /></div>
     <div className="grid" style={{ gridTemplateColumns: "1.6fr 1fr", gridTemplateRows: "minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)" }}>
       <Card title="Demo datasets" meta={ds.length ? `${tot[0]} recorded · ${tot[1]} kept · checked ${ago(t.check_t)}` : ""}>
         {!ds.length ? <Empty>{err ? `Could not read: ${err}` : <>No dataset check yet. Run <span className="mono">&nbsp;secondlook dataset check &lt;dataset dirs&gt;&nbsp;</span> before training; its result is saved to {t?.check_path ?? "dataset_check.json"}.</>}</Empty> : (
