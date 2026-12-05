@@ -1,7 +1,9 @@
-"""`secondlook waypoints record|list|goto|play|sim-generate`, `secondlook gripper` and `secondlook relax`."""
+"""`secondlook waypoints record|list|goto|play|teach|sim-generate`, `secondlook gripper`, `secondlook capture-cycle`
+and `secondlook relax`."""
 from __future__ import annotations
 
 import argparse
+from typing import Optional
 
 import numpy as np
 
@@ -33,6 +35,11 @@ def add_waypoints(sub: argparse._SubParsersAction) -> None:
     pl.add_argument("names", nargs="+")
     pl.add_argument("--arm", choices=["sim", "real"], required=True)
     pl.add_argument("--speed", type=float, default=0.5)
+    te = ws.add_parser("teach", help="teach poses with the leader arm: the follower mirrors it under torque")
+    te.add_argument("--arm", choices=["real"], required=True)
+    te.add_argument("--leader-port", default=LEADER_PORT)
+    te.add_argument("--leader-calibration", default=LEADER_CALIBRATION)
+    te.add_argument("--approach-speed", type=float, default=0.3, help="speed scale of the first move to the leader")
     ws.add_parser("list")
     sg = ws.add_parser("sim-generate", help="DEV: compute simulator waypoints by IK (single_pick_place scene)")
     sg.add_argument("--force", action="store_true")
@@ -50,6 +57,8 @@ def add_waypoints(sub: argparse._SubParsersAction) -> None:
             return 0
         if a.wp_cmd == "sim-generate":
             return sim_generate(cfg, a.force)
+        if a.wp_cmd == "teach":
+            return teach(cfg, a)
         arm, wp = _arm(cfg, a.arm)
         arm.connect()
         try:
@@ -110,6 +119,127 @@ def sim_generate(cfg, force: bool) -> int:
     wp.save()
     print(f"saved {wp.path} (calibration sim:so101)")
     return 0
+
+
+LEADER_PORT = "/dev/serial/by-id/usb-1a86_USB_Single_Serial_5C94086751-if00"
+LEADER_CALIBRATION = "config/calibration/so101_leader.json"
+
+
+def teach(cfg, a: argparse.Namespace, arm=None, leader=None, poll=None) -> int:
+    """`waypoints teach`: follower mirrors the leader; a typed name saves the follower's measured pose."""
+    import queue
+    import sys
+    import threading
+
+    from .teach import Teacher, make_leader
+    if arm is None:
+        arm, _ = _arm(cfg, a.arm)
+    if leader is None:
+        leader = make_leader(a.leader_port, a.leader_calibration, cfg.arm.unit)
+    if poll is None:
+        lines: "queue.Queue[str]" = queue.Queue()
+
+        def reader() -> None:
+            for line in sys.stdin:
+                lines.put(line)
+            lines.put("q")                                          # stdin closed: quit like "q"
+
+        threading.Thread(target=reader, daemon=True).start()
+
+        def poll():
+            try:
+                return lines.get_nowait()
+            except queue.Empty:
+                return None
+    leader.connect()
+    try:
+        arm.connect()
+        try:
+            t = Teacher(arm, leader)
+            print(f"leader {a.leader_port} (torque off), follower {cfg.arm.serial_port}. Ctrl+C stops and holds.")
+            print("moving the follower slowly to the leader's pose ...")
+            t.approach(a.approach_speed)
+            print(f"mirroring the leader at {arm.hz:g} Hz (gripper too), through arm.safety limits")
+            t.run(poll)
+            print("quit: follower holds its pose with torque on; leader stays limp")
+        finally:
+            arm.hold()
+            arm.robot.disconnect()                                  # follower: torque stays on (holds)
+    finally:
+        leader.disconnect()                                         # leader: torque stays off
+    return 0
+
+
+def missed_pick(pos: float, g) -> Optional[bool]:
+    """True when the closed gripper reads near arm.gripper.on_nothing (closed on air). None: not calibrated."""
+    if g.on_nothing is None:
+        return None
+    tol = 3.0 if g.on_brick is None else max(3.0, 0.3 * abs(g.on_brick - g.on_nothing))
+    return abs(pos - g.on_nothing) <= tol
+
+
+def capture_cycle(arm, cfg, a: argparse.Namespace, capture_fn, wait=input) -> int:
+    """One pick -> inspect -> capture -> release cycle through RobotArm.go()/gripper() and the capture command."""
+    from .robot_arm import GRIPPER
+    g = cfg.arm.gripper
+    s = a.speed
+    if a.label == "empty":
+        arm.go("inspect", speed_scale=s)
+        arm.gripper(g.closed_cmd, "close (empty)", speed_scale=s)
+    else:
+        arm.gripper(g.open, "open", speed_scale=s)
+        arm.go("above_pick", speed_scale=s)
+        arm.go("pick", speed_scale=s)
+        arm.gripper(g.closed_cmd, "close", speed_scale=s)
+        pos = float(arm._observe()[GRIPPER])                        # noqa: SLF001
+        missed = missed_pick(pos, g)
+        if missed is None:
+            print(f"WARNING: arm.gripper.on_nothing is not set in cell.yaml: missed-pick check is OFF "
+                  f"(gripper reads {pos:.1f}). Check by eye that the brick is in the jaws.")
+        elif missed:
+            arm.go("above_pick", speed_scale=s)
+            arm.gripper(g.open, "open", speed_scale=s)
+            print(f"MISSED PICK, re-place the brick (gripper {pos:.1f}, on_nothing {g.on_nothing:g})")
+            return 2
+        else:
+            print(f"grasped: gripper {pos:.1f} (on_nothing {g.on_nothing:g})")
+        arm.go("above_pick", speed_scale=s)
+        arm.go("inspect", speed_scale=s)
+    cap = argparse.Namespace(view="side", split=a.split, label=a.label, count=a.count, interval=a.interval,
+                             session=f"{a.split}-a", brick_id=a.brick_id, face="front", source=None, data=a.data,
+                             notes=a.notes, arm="real", wiggle_deg=None)
+    capture_fn(cap, cfg, arm)
+    if a.label != "empty":
+        wait("hand under the brick, Enter to release ")
+        arm.gripper(g.open, "release", speed_scale=s)
+    return 0
+
+
+@command
+def add_capture_cycle(sub: argparse._SubParsersAction) -> None:
+    p = sub.add_parser("capture-cycle", help="pick the brick, present it at inspect, capture the side view, release")
+    p.add_argument("--split", required=True, choices=["train", "val", "test"])
+    p.add_argument("--label", required=True, choices=["good", "defect", "empty"])
+    p.add_argument("--brick-id")
+    p.add_argument("--count", type=int, default=3, help="images (cycled over base, +wiggle, -wiggle)")
+    p.add_argument("--speed", type=float, default=0.6)
+    p.add_argument("--interval", type=float, default=0.2)
+    p.add_argument("--data", default="data")
+    p.add_argument("--notes")
+
+    def run(a: argparse.Namespace) -> int:
+        if a.label != "empty" and not a.brick_id:
+            raise SystemExit("capture-cycle: --brick-id is required for good and defect")
+        from ..vision.cli import run_capture
+        cfg = _load(a)
+        arm, _ = _arm(cfg, "real")
+        arm.connect()
+        try:
+            return capture_cycle(arm, cfg, a, run_capture)
+        finally:
+            arm.hold()
+            arm.robot.disconnect()
+    p.set_defaults(func=run)
 
 
 def gripper_target(cfg, target: str) -> tuple[float, str]:

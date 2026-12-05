@@ -275,47 +275,55 @@ def add_capture(sub: argparse._SubParsersAction) -> None:
     p.add_argument("--wiggle-deg", type=float, help="wiggle angle (default decision.relook_wiggle_deg)")
 
     def run(a: argparse.Namespace) -> int:
-        from .capture import capture, summary
-        from .frames import open_source
-        cfg = _load(a)
-        spec = tool_source_spec(cfg, a.view, a.source)
-        v = cfg.view(a.view)
-        wiggle = a.wiggle_deg if a.wiggle_deg is not None else cfg.decision.relook_wiggle_deg
-        pose_for, arm = None, None
-        if v is not None and v.when == "held" and a.label == "good" and a.split in ("train", "val") and not a.arm:
-            print(f"GUIDANCE: re-looks roll the wrist by +/-{wiggle:g} deg before looking again. Good-brick "
-                  f"{a.split} captures must include those poses, or a re-look of a good face may score unsure. "
-                  f"Use --arm real (or sim) to step through base, +{wiggle:g} and -{wiggle:g} deg automatically.")
-        if a.arm:
+        run_capture(a, _load(a))
+        return 0
+    p.set_defaults(func=run)
+
+
+def run_capture(a: argparse.Namespace, cfg, arm=None):
+    """The body of `secondlook capture`. With `arm` (already connected, e.g. by capture-cycle) and a.arm set,
+    the wrist poses use that arm and it stays connected; without it, --arm connects and disconnects its own."""
+    from .capture import capture, summary
+    from .frames import open_source
+    spec = tool_source_spec(cfg, a.view, a.source)
+    v = cfg.view(a.view)
+    wiggle = a.wiggle_deg if a.wiggle_deg is not None else cfg.decision.relook_wiggle_deg
+    pose_for, own_arm = None, arm is None
+    if v is not None and v.when == "held" and a.label == "good" and a.split in ("train", "val") and not a.arm:
+        print(f"GUIDANCE: re-looks roll the wrist by +/-{wiggle:g} deg before looking again. Good-brick "
+              f"{a.split} captures must include those poses, or a re-look of a good face may score unsure. "
+              f"Use --arm real (or sim) to step through base, +{wiggle:g} and -{wiggle:g} deg automatically.")
+    if a.arm:
+        if own_arm:
             from ..arm.cli import _arm
             arm, _ = _arm(cfg, a.arm)
             arm.connect()
-            base = arm.commanded.copy()
-            poses = [0.0, wiggle, -wiggle]
+        base = arm.commanded.copy()
+        poses = [0.0, wiggle, -wiggle]
 
-            def pose_for(i: int) -> str:
-                d = poses[i % len(poses)]
-                q = base.copy()
-                q[4] = base[4] + d * arm.roll_units_per_degree
-                arm.move_to(q, f"capture pose {d:+g}", settle_s=0.4)
-                return "base" if d == 0 else f"w{d:+g}"
-            print(f"capturing at wrist poses {', '.join(f'{d:+g} deg' for d in poses)} (cycled)")
-        src = open_source(spec, cfg)
-        try:
-            sess = capture(src.read_new if hasattr(src, "read_new") else src.read, a.data, a.view, a.split,
-                           a.label, a.count, a.interval, a.session, a.brick_id, a.face, v.roi if v else None,
-                           spec, _controls_for(cfg, spec), a.notes,
-                           on_frame=lambda i, p: print(f"\r{i + 1}/{a.count} {p.name}", end="", flush=True),
-                           pose_for=pose_for)
-        finally:
-            src.close()
-            if arm is not None:
-                arm.move_to(base, "capture back to base", settle_s=0.3)
-                arm.hold()
+        def pose_for(i: int) -> str:
+            d = poses[i % len(poses)]
+            q = base.copy()
+            q[4] = base[4] + d * arm.roll_units_per_degree
+            arm.move_to(q, f"capture pose {d:+g}", settle_s=0.4)
+            return "base" if d == 0 else f"w{d:+g}"
+        print(f"capturing at wrist poses {', '.join(f'{d:+g} deg' for d in poses)} (cycled)")
+    src = open_source(spec, cfg)
+    try:
+        sess = capture(src.read_new if hasattr(src, "read_new") else src.read, a.data, a.view, a.split,
+                       a.label, a.count, a.interval, a.session, a.brick_id, a.face, v.roi if v else None,
+                       spec, _controls_for(cfg, spec), a.notes,
+                       on_frame=lambda i, p: print(f"\r{i + 1}/{a.count} {p.name}", end="", flush=True),
+                       pose_for=pose_for)
+    finally:
+        src.close()
+        if a.arm and arm is not None:
+            arm.move_to(base, "capture back to base", settle_s=0.3)
+            arm.hold()
+            if own_arm:
                 arm.robot.disconnect()
-        print(f"\nsession {sess.session}: {len(sess.files)} images -> {Path(a.data) / a.view / a.split / a.label}")
-        for split, labels in summary(a.data, a.view).items():
-            print(f"  {split:5s} " + "  ".join(f"{k}={n}" for k, n in labels.items()))
-        return 0
-    p.set_defaults(func=run)
+    print(f"\nsession {sess.session}: {len(sess.files)} images -> {Path(a.data) / a.view / a.split / a.label}")
+    for split, labels in summary(a.data, a.view).items():
+        print(f"  {split:5s} " + "  ".join(f"{k}={n}" for k, n in labels.items()))
+    return sess
 
