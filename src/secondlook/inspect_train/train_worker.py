@@ -1,4 +1,4 @@
-"""Runs INSIDE the training env (.venv-train): Anomalib 2.6.0 training, export, NNCF quantization.
+"""Runs INSIDE the training env (.venv-train): Anomalib 2.7.0 training, export, NNCF quantization.
 
 Called by `secondlook inspect ...` from the runtime env as a subprocess:
     .venv-train/bin/python -m secondlook.inspect_train.train_worker train --crops ... --out ...
@@ -104,8 +104,12 @@ def cmd_export(a: argparse.Namespace) -> None:
     if exp_root.exists():
         shutil.rmtree(exp_root)
     t = time.perf_counter()
+    # Anomalib 2.7 exports with the dynamo ONNX exporter and a dynamic batch axis. PatchCore's graph does not
+    # keep the batch symbolic, so the IR came out fixed at the example batch of 2 and could not be reshaped to
+    # 1 (quantize and the runtime inspector failed). No dynamic axes -> example batch 1 -> static [1,3,H,W],
+    # which is what the runtime and the NPU need anyway.
     engine.export(model=model, export_type=ExportType.OPENVINO, export_root=str(exp_root),
-                  input_size=(a.size, a.size))
+                  input_size=(a.size, a.size), onnx_kwargs={"dynamic_axes": None})
     xmls = sorted(exp_root.rglob("*.xml"))
     if not xmls:
         raise SystemExit(f"export produced no .xml under {exp_root}")

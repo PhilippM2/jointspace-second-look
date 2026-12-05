@@ -1,5 +1,7 @@
 # Inspection models (`inspection.model` in cell.yaml)
 
+> 2026-12-05: the training env now pins **Anomalib 2.7.0** (event requirement, DECISIONS #74). The table below was measured on 2.6.0 and must be redone after retraining.
+
 Anomalib 2.6.0 (the training env) has 36 model classes. The cell can use a model only if it trains on our
 crops, exports to OpenVINO with a `pred_score` and an `anomaly_map` the size of the 256×256 input, and runs on
 the event laptop's devices. `secondlook inspect models` prints the allowed list; the config refuses anything else

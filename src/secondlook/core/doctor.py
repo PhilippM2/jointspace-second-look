@@ -226,7 +226,7 @@ def _check_sources(doc: Doctor, cfg: CellConfig, pick: str, inspect: str) -> Non
                 "re-record with the cell.yaml cameras or fix pick.policy_cameras" if problem else "")
 
 
-TRAIN_PACKAGES = {"anomalib": "2.6.0", "torch": None, "torchvision": None, "openvino": None, "nncf": None,
+TRAIN_PACKAGES = {"anomalib": "2.7.0", "torch": None, "torchvision": None, "openvino": None, "nncf": None,
                   "cv2": None, "yaml": None, "lightning": None, "timm": None}
 
 
