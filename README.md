@@ -4,6 +4,19 @@ Team **Joint Space**, Intel Physical AI Challenge (Zürich, 4–6 Dec 2026).
 
 A Duplo brick lies on a pick station. A side camera scores it for defects with Anomalib, and the verdict becomes the task of a learned ACT policy that puts the brick in the right bowl: **good → blue, defect → pink, unsure → green (review)**. The policy runs on the NPU, the inspection on the iGPU, all on one Intel Core Ultra laptop. A live dashboard shows every decision and its reason.
 
+![Live dashboard](docs/dashboard_v5.png)
+
+## My role
+
+I (Philipp Markus, [@PhilippM2](https://github.com/PhilippM2)) led the team and built the system:
+
+- **Spec and architecture:** wrote the build spec ([BUILD_SPEC.md](BUILD_SPEC.md)) and made the design decisions ([docs/DECISIONS.md](docs/DECISIONS.md)). The code was built spec-driven with an AI coding agent, milestone by milestone, each one gated by tests.
+- **Defect detection:** data capture, Anomalib 2.7 PatchCore training, OpenVINO INT8 export and calibration on the iGPU ([docs/DETECTION_ITERATIONS.md](docs/DETECTION_ITERATIONS.md)).
+- **Policy:** task-conditioned ACT that turns the verdict into the target bowl, trained on the laptop's iGPU and deployed on the NPU ([docs/POLICY_SORT.md](docs/POLICY_SORT.md)).
+- **Integration and benchmarks:** the closed loop on the real SO-101 cell, latency, power and thermal measurements per device, the live dashboard, the pitch deck ([docs/SecondLook_JointSpace.pdf](docs/SecondLook_JointSpace.pdf)).
+
+Team Joint Space: Philipp Markus, Aryan Kumar Singh, Youness.
+
 ## Final event setup (Sunday 6 Dec)
 
 ```
