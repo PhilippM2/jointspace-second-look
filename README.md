@@ -1,5 +1,7 @@
 # Second Look
 
+[![tests](https://github.com/PhilippM2/jointspace-second-look/actions/workflows/tests.yml/badge.svg)](https://github.com/PhilippM2/jointspace-second-look/actions/workflows/tests.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Team **Joint Space**, Intel Physical AI Challenge (Zürich, 4–6 Dec 2026).
 
 A Duplo brick lies on a pick station. A side camera scores it for defects with Anomalib, and the verdict becomes the task of a learned ACT policy that puts the brick in the right bowl: **good → blue, defect → pink, unsure → green (review)**. The policy runs on the NPU, the inspection on the iGPU, all on one Intel Core Ultra laptop. A live dashboard shows every decision and its reason.
