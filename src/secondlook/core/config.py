@@ -147,7 +147,7 @@ class DashboardConfig:
     port: int = 8000
 
 
-# Anomalib 2.6.0 models the cell can train, export to OpenVINO and run on 256x256 crops (measured, see
+# Anomalib 2.7.0 models the cell can train, export to OpenVINO and run on 256x256 crops (measured, see
 # docs/INSPECTION_MODELS.md). Others exist in Anomalib but are refused here with the reason.
 INSPECTION_MODELS = {"patchcore": "default; WideResNet-50 backbone",
                      "anomaly_dino": "DINOv2-small backbone, kNN memory bank"}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Offline install of the training env (Anomalib 2.6.0, CPU torch, OpenVINO, NNCF). No network, no sudo.
+# Offline install of the training env (Anomalib 2.7.0, CPU torch, OpenVINO, NNCF). No network, no sudo.
 #   bash install_train.sh <REPO>            creates <REPO>/.venv-train from this folder only
 # Then training works offline with the backbone weights from the USB payload:
 #   export HF_HOME=<usb>/usb_payload/hf_home HF_HUB_OFFLINE=1

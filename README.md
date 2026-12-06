@@ -64,7 +64,7 @@ more looks lets 2 subtle defects fall below the threshold, and cuts false reject
 | `secondlook doctor [--arm real]` | Preflight: packages, OpenVINO devices, groups, serial ports, cameras, config, model compile and warm-up |
 | `secondlook cameras list / preview / lock / roi` | Find cameras, show a live preview page, lock exposure/gain/WB/focus, pick the ROI |
 | `secondlook capture --view side --split train --label good` | Burst capture into `data/<view>/<split>/<label>/` |
-| `secondlook inspect all --view side` | Train (Anomalib 2.6.0), export, calibrate on val, test, INT8, benchmark |
+| `secondlook inspect all --view side` | Train (Anomalib 2.7.0), export, calibrate on val, test, INT8, benchmark |
 | `secondlook waypoints record/list/goto/play` | Arm poses (stored with their calibration identity) |
 | `secondlook run --arm mock\|sim\|real` | The sorting loop |
 | `secondlook eval sort / eval policy --plan ...` | Scored trials following a trial plan |
@@ -83,7 +83,7 @@ more looks lets 2 subtle defects fall below the threshold, and cuts false reject
 |---|---|---|
 | `.venv` | 3.11 | Runtime: mock and sim robot loop, OpenVINO inference, dashboard, tools. Extras `dev`, `sim` (attach to the MuJoCo sim) |
 | `.venv-robot` | 3.12 | The same code plus the real SO-101 driver (`physicalai-so101-plugin` needs Python ≥3.12; `docs/RECON.md` Q10). Use it for `--arm real` |
-| `.venv-train` | 3.11 | Anomalib 2.6.0 + CPU torch + NNCF. Used only through `secondlook inspect train/export/quantize` |
+| `.venv-train` | 3.11 | Anomalib 2.7.0 + CPU torch + NNCF. Used only through `secondlook inspect train/export/quantize` |
 
 Create the robot env:
 
@@ -99,7 +99,7 @@ Create the training env (1.5 GB on disk, measured with `du` on the dev laptop):
 uv venv -p 3.11 .venv-train
 uv pip install -p .venv-train/bin/python --index-strategy unsafe-best-match \
   --extra-index-url https://download.pytorch.org/whl/cpu \
-  "anomalib[openvino]==2.6.0" "torch==2.15.0+cpu" "torchvision==0.29.2+cpu" "openvino==2026.4.1" nncf pyyaml opencv-python-headless
+  "anomalib[openvino]==2.7.0" "torch==2.15.0+cpu" "torchvision==0.29.2+cpu" "openvino==2026.4.1" nncf pyyaml opencv-python-headless
 uv pip install -p .venv-train/bin/python --no-deps -e .
 ```
 

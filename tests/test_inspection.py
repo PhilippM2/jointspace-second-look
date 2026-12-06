@@ -135,7 +135,7 @@ def test_training_env_export_loads_in_runtime_env():
     assert np.isfinite(score) and amap.shape == (256, 256)
     meta = json.loads((TRAINED.parent / "metadata.json").read_text())
     assert meta["calibration"]["threshold"] > 0
-    assert meta["train_info"]["versions"]["anomalib"] == "2.6.0"
+    assert meta["train_info"]["versions"]["anomalib"] == "2.7.0"
 
 
 def test_bench_sustained_mode_and_duty_cycle(tmp_path):

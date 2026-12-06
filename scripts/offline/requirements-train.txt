@@ -1,9 +1,11 @@
 # Pinned from the tested .venv-train (Python 3.11): uv pip freeze, without the editable secondlook.
 # Torch and torchvision are the CPU builds from https://download.pytorch.org/whl/cpu.
+# 2026-12-05: anomalib bumped 2.6.0 -> 2.7.0 (event requirement, DECISIONS #74). Every other pin is unchanged:
+# uv pip compile with these pins as constraints resolves 2.7.0 without moving any of them.
 aiohappyeyeballs==2.7.1
 aiohttp==3.14.5
 aiosignal==1.4.0
-anomalib==2.6.0
+anomalib==2.7.0
 anyio==4.16.0
 attrs==26.1.0
 click==8.5.1
