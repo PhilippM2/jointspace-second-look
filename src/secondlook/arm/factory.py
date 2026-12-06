@@ -100,7 +100,7 @@ def policy_camera_problem(export_cams: list[str], cfg: CellConfig) -> Optional[s
     extra, missing = sorted(set(have) - set(want)), sorted(set(want) - set(have))
     parts = ([f"the export has {extra} that cell.yaml does not list"] if extra else []) + \
             ([f"cell.yaml lists {missing} that the export lacks"] if missing else [])
-    held = {v.frame_source.partition(":")[2] for v in cfg.active_views() if v.when == "held"}
+    held = {v.frame_source.partition(":")[2] for v in cfg.active_views() if v.when in ("held", "before_pick")}
     if set(extra) & held:
         parts.append(f"{sorted(set(extra) & held)} is the inspection camera: the policy uses top and wrist only, "
                      "the loop opens the inspection camera itself (POLICY_PIPELINE.md)")
@@ -125,7 +125,8 @@ def build_policy(cfg: CellConfig, robot: Any, arm: RobotArm, closers: Optional[l
     from ..vision.frames import crop
     from ..vision.ov_inspector import ModelMeta, presence_stat
     from .policy import PolicyPicker, load_runtime_parts
-    side = next(v for v in cfg.active_views() if v.when == "held")
+    want = "before_pick" if cfg.flow == "station" else "held"   # station: the brick lies on the station
+    side = next(v for v in cfg.active_views() if v.when == want)
     kind, _, cam = side.frame_source.partition(":")
     if kind in ("camera", "runtime") and cam in cfg.pick.policy_cameras:
         raise RuntimeError(f"views[{side.name}] uses camera {cam!r}, which pick.policy_cameras gives to the policy; "

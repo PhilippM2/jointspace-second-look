@@ -386,15 +386,27 @@ class RobotArm:
         self.move_to(q, "relook wiggle", settle_s=0.1)
         self.move_to(q0, "relook back", settle_s=0.3)
 
+    def policy_sort(self, task: str) -> bool:
+        """flow: station with a task-conditioned policy: the policy picks the brick at the station and places
+        it in the bowl the task names (as recorded in Studio, rest pose to rest pose). Park pose = rest."""
+        rest = np.asarray(self.wp.get(self.cfg.pick_station.park), float)
+        self._at = "unknown"                            # the policy moves the arm: no known waypoint afterwards
+        return self.policy.run_sort(self, task, self.cfg.pick.policy_sort_timeout_s, rest)
+
     def place(self, bowl: str) -> None:
         """bowl: good | defect | review (cell.yaml bowls maps it to the waypoint suffix)."""
         if isinstance(bowl, bool):                       # older callers: place(defective)
             bowl = "defect" if bowl else "good"
         bowl = self.cfg.bowls[bowl]
+        via = f"via_{bowl}" if f"via_{bowl}" in self.wp.poses else None   # optional detour (e.g. high, around a camera)
+        if via:
+            self.go(via)
         self.go(f"above_{bowl}")
         self.go(f"drop_{bowl}")
         self.gripper(self.cfg.arm.gripper.open, "release")
         self.go(f"above_{bowl}")
+        if via:
+            self.go(via)                                   # same detour on the way back to park
 
     def telemetry(self) -> Optional[dict]:
         r = self.regs

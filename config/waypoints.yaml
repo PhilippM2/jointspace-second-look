@@ -6,3 +6,71 @@ poses:
     q: [6.038, -99.412, 99.265, -87.263, 95.704, 4.326]
     recorded: '2026-12-05 06:43:06'
     note: home save
+  above_pick:
+    q: [2.919, -2.521, 8.173, 97.762, -3.986, 46.17]
+    recorded: '2026-12-06 02:51:22'
+    note: teach (leader teleop)
+  pick:
+    q: [1.959, 18.235, 8.264, 83.046, -2.536, 46.17]
+    recorded: '2026-12-06 02:51:49'
+    note: teach (leader teleop)
+  inspect:
+    q: [61.375, 5.63, -19.927, 86.678, 23.0, 12.482]
+    recorded: '2026-12-05 09:50:44'
+    note: teach (leader teleop)
+  inspect_back:
+    q: [59.1, -0.4, 23.0, 12.8, -10.4, 8.4]
+    recorded: '2026-12-05 08:00:00'
+    note: inspect rolled 180 deg (hand-edited)
+  release:
+    q: [59.1, -0.4, 23.0, 12.8, 95.6, 35.0]
+    recorded: '2026-12-05 08:00:00'
+    note: inspect with claw open, to swap bricks (hand-edited)
+  grip:
+    q: [4.5, 16.1, 25.7, 19.6, 95.6, 8.4]
+    recorded: '2026-12-05 08:07:00'
+    note: pick with claw closed (hand-edited)
+  lift:
+    q: [-1.2, 31.3, -3.2, 33.6, 95.6, 8.4]
+    recorded: '2026-12-05 08:07:00'
+    note: above_pick with claw closed (hand-edited)
+  above_good:
+    q: [-64.414, 50.42, -81.267, 89.415, -9.317, 46.17]
+    recorded: '2026-12-06 02:52:12'
+    note: teach (leader teleop)
+  drop_good:
+    q: [-65.054, 56.303, -66.299, 93.804, -9.317, 46.17]
+    recorded: '2026-12-06 02:52:25'
+    note: teach (leader teleop)
+  above_bad:
+    q: [73.611, -17.143, 2.938, 97.935, -8.282, 46.17]
+    recorded: '2026-12-06 02:52:41'
+    note: teach (leader teleop)
+  drop_bad:
+    q: [75.21, 7.731, 22.865, 85.026, -4.089, 46.17]
+    recorded: '2026-12-06 02:52:53'
+    note: teach (leader teleop)
+  above_review:
+    q: [-62.015, -15.126, 24.702, 97.935, -15.321, 46.17]
+    recorded: '2026-12-06 02:53:07'
+    note: teach (leader teleop)
+  drop_review:
+    q: [-64.734, -15.126, 51.607, 72.978, -25.155, 46.17]
+    recorded: '2026-12-06 02:53:21'
+    note: teach (leader teleop)
+  clear:
+    q: [-88.085, -1.429, -33.517, 43.632, -28.727, 46.17]
+    recorded: '2026-12-06 02:53:28'
+    note: teach (leader teleop)
+  via_bad:
+    q: [66.493, -56.723, 28.926, 30.293, -97.878, 25.39]
+    recorded: '2026-12-06 04:30:50'
+    note: teach (leader teleop)
+  qq:
+    q: [87.925, -20.504, 26.171, 93.976, -83.54, 25.39]
+    recorded: '2026-12-06 04:29:31'
+    note: teach (leader teleop)
+  home_policy:
+    q: [-40.9, -99.7, 100.0, -87.0, -98.3, 0.4]
+    recorded: '2026-12-06 06:15:00'
+    note: median start/end pose of the 76 sort-bowls episodes (Studio); park pose for the policy flow

@@ -406,6 +406,20 @@ class Cell:
         log.info("brick %d | %d look(s) | %s: %s", brick_no, len(looks), d.verdict.value, d.reason)
         verdict, reason = final_bin(d.verdict.value, d.max_score, d.reason, self.bins, self.cfg.threshold,
                                     self.cfg.uncertain_margin, self.foreign_score)
+        tasks = cfg_pick_tasks(self.arm)
+        if tasks:                              # task-conditioned policy: pick AND place, the verdict is the task
+            bowl = BOWL[verdict]
+            task = tasks.get(self.arm.cfg.bowls.get(bowl, bowl)) or tasks.get(bowl)
+            if not task:
+                raise RuntimeError(f"pick.policy_tasks has no task for bowl {bowl!r}")
+            self.bus.emit("alert", brick_no, level="info", kind="policy_task",
+                          message=f"{verdict} -> policy task: {task}")
+            ok = self._stage(brick_no, "policy_sort", lambda: self.arm.policy_sort(task), stages)
+            self._stage(brick_no, "park", self.arm.park, stages)
+            if ok is False:
+                return record("ABORTED", f"policy did not finish '{task}' in time; operator needed "
+                                         f"(the brick was {verdict})", d)
+            return record(verdict, reason, d)
         if not self._station_grasp(brick_no, stages, attempts):
             self._stage(brick_no, "park", self.arm.park, stages)
             return record("ABORTED", f"MISSED PICK: the gripper closed on nothing {attempts[0]} times; "
@@ -440,3 +454,12 @@ def _infer(looks: list[LookRecord]) -> float:
 def emit_brick_finished(bus: EventBus, rec: BrickRecord) -> None:
     """Called by the run loop after it has filled in ground truth (when known)."""
     bus.emit("brick_finished", rec.brick, **rec.to_dict())
+
+
+def cfg_pick_tasks(arm) -> Optional[dict]:
+    """pick.policy_tasks when the arm runs a task-conditioned pick-and-place policy, else None."""
+    if getattr(arm, "pick_mode", None) != "policy" or getattr(arm, "policy", None) is None:
+        return None
+    if not hasattr(arm.policy, "run_sort"):
+        return None
+    return getattr(arm.cfg.pick, "policy_tasks", None) or None

@@ -128,6 +128,43 @@ class PresenceStop:
             self._since = None
 
 
+class FoldedStop:
+    """Stops a pick-and-place episode once the arm is back in the folded rest pose after it has left it.
+
+    The episodes are recorded from rest to rest (Studio, sort-bowls), so "back folded for hold_s" is the end.
+    Only lift, elbow and wrist flex are compared: the recorded rest pose varies in pan and roll."""
+
+    def __init__(self, runtime_getter: Callable[[], Any], rest: np.ndarray, min_s: float = 4.0,
+                 hold_s: float = 0.7, tol: float = 10.0, leave: float = 25.0,
+                 clock: Callable[[], float] = time.monotonic) -> None:
+        self.rt, self.rest, self.min_s, self.hold_s = runtime_getter, np.asarray(rest, float), min_s, hold_s
+        self.tol, self.leave, self.clock = tol, leave, clock
+        self.reset()
+
+    def reset(self) -> None:
+        self.t0: Optional[float] = None
+        self._since: Optional[float] = None
+        self.left = False
+        self.reached = False
+
+    def on_tick(self, event: Any) -> None:
+        q = getattr(getattr(event, "robot_state", None), "joint_positions", None)
+        if q is None:
+            return
+        now = self.clock()
+        self.t0 = self.t0 if self.t0 is not None else now
+        d = float(np.max(np.abs(np.asarray(q, float)[1:4] - self.rest[1:4])))
+        if d > self.leave:
+            self.left = True
+        if self.left and d <= self.tol and now - self.t0 >= self.min_s:
+            self._since = self._since if self._since is not None else now
+            if now - self._since >= self.hold_s:
+                self.reached = True
+                self.rt().stop()
+        else:
+            self._since = None
+
+
 class PolicyPicker:
     def __init__(self, robot: Any, arm: Any, source: Any, cameras: dict, fps: float,
                  present: Callable[[], bool], seen_s: float, timeout_s: float,
@@ -141,10 +178,25 @@ class PolicyPicker:
         self.presence = PresenceStop(lambda: self.runtime, present, seen_s,
                                      at_pose=at_pose if target is not None else None)
         self.safety_cb = SafetyCallback(arm, fps)
+        self._sort_stop: Optional[FoldedStop] = None
+        picker = self
+
+        class _SortHook:                       # forwards ticks to the end-of-episode check during run_sort only
+            def on_tick(self, event: Any) -> None:
+                if picker._sort_stop is not None:
+                    picker._sort_stop.on_tick(event)
+
+        callbacks = [self.safety_cb, _SortHook()] if getattr(arm.cfg, "flow", None) == "station" \
+            else [self.safety_cb, self.presence]
         self.runtime = RobotRuntime(robot=robot, action_source=source, fps=fps, cameras=cameras,
-                                    callbacks=[self.safety_cb, self.presence])
+                                    callbacks=callbacks)
         self.timeout_s = timeout_s
         self.runtime.connect()
+        # station flow: the policy cameras stream only while the policy runs. The top RealSense shares a USB
+        # bus with the inspection camera, whose 1080p frames arrive truncated while top streams (06.12. test).
+        self.cameras_on_demand = getattr(arm.cfg, "flow", None) == "station"
+        if self.cameras_on_demand:
+            self._cameras_off()
 
     def run_until_presented(self, arm: Any) -> None:
         self.presence.reset()
@@ -159,6 +211,55 @@ class PolicyPicker:
             raise ArmAbort(f"policy pick aborted: {arm.policy_abort}")
         if not self.presence.reached:
             log.warning("policy did not present a brick within %.0fs", self.timeout_s)
+
+    def run_sort(self, arm: Any, task: str, timeout_s: float, rest: np.ndarray) -> bool:
+        """flow: station, task-conditioned policy: one recorded-style episode, pick at the station and place in
+        the bowl the task names, back to rest. True when the arm came back folded within timeout_s."""
+        src = self.runtime.action_source
+        if hasattr(src, "set_task"):
+            src.set_task(task)
+        stop = FoldedStop(lambda: self.runtime, rest)
+        arm.policy_abort = None
+        arm.safety.reset(arm._observe())                       # noqa: SLF001
+        arm.watchdog.start_stage("policy sort")
+        self.safety_cb.tick.pause()
+        self._sort_stop = stop
+        try:
+            if self.cameras_on_demand:
+                self._cameras_on()
+            self.runtime.run(duration_s=timeout_s, stop_event=getattr(arm, "stop_event", None))
+        finally:
+            self._sort_stop = None
+            if self.cameras_on_demand:
+                self._cameras_off()
+        arm.hold()
+        arm._check_stop()                                       # noqa: SLF001
+        if getattr(arm, "policy_abort", None):
+            raise ArmAbort(f"policy sort aborted: {arm.policy_abort}")
+        if not stop.reached:
+            log.warning("policy sort (%s) did not end folded within %.0fs", task, timeout_s)
+        return stop.reached
+
+    def _cameras_off(self) -> None:
+        for name, cam in self.cameras.items():
+            try:
+                cam.disconnect()
+            except Exception:  # noqa: BLE001 - already closed
+                log.debug("policy camera %s: disconnect failed", name, exc_info=True)
+
+    def _cameras_on(self, warmup_s: float = 1.0) -> None:
+        """Open the policy cameras and read for warmup_s so auto exposure settles before the first action."""
+        t0 = time.perf_counter()
+        for cam in self.cameras.values():
+            cam.connect()
+        end = time.monotonic() + warmup_s
+        while time.monotonic() < end:
+            for cam in self.cameras.values():
+                try:
+                    cam.read(timeout=1.0)
+                except Exception:  # noqa: BLE001 - first frames may time out
+                    pass
+        log.info("policy cameras on in %.2fs", time.perf_counter() - t0)
 
     def close(self) -> None:
         try:

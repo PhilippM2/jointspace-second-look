@@ -1,0 +1,25 @@
+# Task-conditioned ACT on Studio dataset "sort-bowls" (76 eps: blue/pink/green task text -> learned task embedding).
+# Run (Studio venv): physicalai fit --config scripts/policy/act_sortbowls.yaml
+model:
+  class_path: physicalai.policies.ACT
+  init_args:
+    image_size: [224, 224]
+    chunk_size: 60            # 2 s at 30 fps
+    n_action_steps: 60
+    optimizer_lr: 1.0e-5
+    optimizer_lr_backbone: 1.0e-5
+data:
+  class_path: physicalai.data.lerobot.LeRobotDataModule
+  init_args:
+    repo_id: local/sort-bowls
+    root: /home/intel/.local/share/physicalai/datasets/b4f7df64-5550-4e05-8400-71b8a9885d08
+    train_batch_size: 16
+    num_workers: 6
+    data_format: physicalai
+trainer:
+  max_steps: 30000
+  accelerator: auto
+  devices: 1
+  precision: 32
+  log_every_n_steps: 50
+  default_root_dir: work/train/act_sortbowls

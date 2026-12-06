@@ -114,6 +114,10 @@ class PickConfig:
     # cameras the policy export owns (it records and runs with these); every other camera the loop opens itself
     policy_cameras: list[str] = field(default_factory=lambda: ["top", "wrist"])
     policy_task: Optional[str] = None
+    # flow: station with a task-conditioned policy that does pick AND place: the Anomalib verdict picks the task.
+    # Keys are the bowl names of `bowls:` (good / bad / review), values the task texts the policy was trained on.
+    policy_tasks: Optional[dict[str, str]] = None
+    policy_sort_timeout_s: float = 45.0           # one policy pick-and-place episode at most this long
     present_seen_s: float = 3.0                   # brick seen continuously this long ends the policy stage
     present_timeout_s: float = 40.0
 

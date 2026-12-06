@@ -37,7 +37,9 @@ class ExportInfo:
 # physicalai preprocessors that read the "task" text (registry names and class names), physicalai 0.4
 TEXT_PREPROCESSORS = {"hf_tokenizer", "ov_tokenizer", "new_line", "pi05", "molmoact2", "molmoact2_pre", "xr0",
                       "rldx1", "HFTokenizer", "OVTokenizer", "NewLinePreprocessor", "Pi05Preprocessor",
-                      "MolmoAct2Preprocessor", "XR0Preprocessor", "Rldx1Preprocessor"}
+                      "MolmoAct2Preprocessor", "XR0Preprocessor", "Rldx1Preprocessor",
+                      # multi-task ACT: no language model, but the task text selects a learned task embedding
+                      "task_index", "TaskIndexPreprocessor"}
 
 
 def takes_text(manifest: dict) -> tuple[bool, str, str]:
