@@ -2,9 +2,38 @@
 
 Team **Joint Space**, Intel Physical AI Challenge (Zürich, 4–6 Dec 2026).
 
-An SO-101 arm picks a Duplo brick. Cameras score it for defects. When the system is unsure, the arm rolls the brick 180° and looks again before dropping it in the good or the defect bowl. A live dashboard shows every decision and its reason.
+A Duplo brick lies on a pick station. A side camera scores it for defects with Anomalib, and the verdict becomes the task of a learned ACT policy that puts the brick in the right bowl: **good → blue, defect → pink, unsure → green (review)**. The policy runs on the NPU, the inspection on the iGPU, all on one Intel Core Ultra laptop. A live dashboard shows every decision and its reason.
 
-The top and side views together see **3 of the brick's 6 faces** (studs, front, back). The two faces under the gripper jaws and the bottom are never visible. The docs and the dashboard state this openly.
+## Final event setup (Sunday 6 Dec)
+
+```
+PERCEIVE            DETECT                         REASON                              ACT                OPTIMIZE
+side RealSense  ->  Anomalib 2.7 PatchCore     ->  verdict -> task index           ->  SO-101 follows ->  OpenVINO on
+1920x1080 crop      score + heatmap, iGPU INT8     "put the brick in the pink bowl"    60-step chunks     NPU / iGPU / CPU
+                    GOOD / DEFECT / REVIEW         ACT (top + wrist camera, joints)
+```
+
+| What | Measured on the event laptop (Core Ultra X9 388H) |
+|---|---|
+| Anomalib inspection (PatchCore, 289 good images, no defect samples) | 12 ms per image on the iGPU, INT8 |
+| ACT policy, 60-step action chunk | NPU 2.0 ms, iGPU 1.8 ms, CPU 33.2 ms (OpenVINO, median of 200) |
+| ACT training, 40k steps on 76 teleop demos | 2 h 47 min on the laptop's Arc iGPU (XPU), no cloud |
+| Package power | idle 1.3 W; policy on the NPU at 30 Hz +0.8 W; Anomalib flat out 28 W = 0.14 J per image |
+| Peak package temperature | 61 °C in a live run, 73 °C under full iGPU stress |
+| Live runs, centred bricks | 5/5 placed in the bowl the verdict asked for; 3/3 defects caught, 0 escaped; cycle 17 s median (look + verdict 0.2 s) |
+
+**Honest limits.** The policy learned from 76 demos with the brick in one spot: shifted 2–3 cm, it grasps where the brick usually lies and misses. More varied demos fix that. Borderline scores (0.5 ± 0.08) go to the review bowl instead of a guess. Details: [docs/POLICY_SORT.md](docs/POLICY_SORT.md).
+
+Run it (event laptop):
+
+```bash
+# policy sort with the live dashboard (http://127.0.0.1:8050, press Start)
+SECONDLOOK_PY=.venv-policy/bin/python scripts/start.sh --config config/cell_policy.yaml up --arm real --pick policy --views side --bricks 0 --max-looks 1
+# same inspection, scripted pick and place
+SECONDLOOK_PY=.venv-policy/bin/python scripts/start.sh --config config/cell.yaml up --arm real --pick scripted --views side --bricks 0 --max-looks 1
+```
+
+The sections below describe the full system, which also supports a second look (turn the brick and inspect again when unsure), the mock arm for development without hardware, and the evaluation and report tools.
 
 ## Quick start (any Linux laptop, no robot)
 

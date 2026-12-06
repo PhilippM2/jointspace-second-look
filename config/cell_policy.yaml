@@ -13,14 +13,14 @@ camera_setup: three            # three | top_wrist | top_inspection
 # Use stable /dev/v4l/by-id/... paths. `secondlook cameras lock` fills `controls`.
 cameras:
   top:
-    device: /dev/v4l/by-path/pci-0000:00:14.0-usb-0:1.3.3:1.3-video-index0   # `secondlook cameras list` on the event laptop
+    device: /dev/v4l/by-id/usb-Intel_R__RealSense_TM__Depth_Camera_415_Intel_R__RealSense_TM__Depth_Camera_415_318123021715-video-index0   # `secondlook cameras list` on the event laptop
     width: 640
     height: 480
     fps: 30
     pixel_format: yuyv
     controls: {}
   inspect:
-    device: /dev/v4l/by-path/pci-0000:00:14.0-usb-0:1.4:1.3-video-index0
+    device: /dev/v4l/by-id/usb-Intel_R__RealSense_TM__Depth_Camera_415_Intel_R__RealSense_TM__Depth_Camera_415_344223026556-video-index0
     width: 1920
     height: 1080
     fps: 8
@@ -41,9 +41,10 @@ views:
     when: before_pick          # flow station: the brick lies on the pick station, arm parked (pick_station.park)
     frame_source: camera:inspect
     faces: [front, side]       # look 1, then look 2 after the 90 degree turn (2x2 brick: one model, all sides)
-    roi: [830, 150, 950, 640]
+    roi: [793, 147, 950, 640]   # was [830,150,...] before the 12:00 cable swap moved the side camera 37 px
     roi_mode: fixed              # fixed | brick: find the brick in the ROI, grey out the rest (RUNBOOK; retrain)
     model: models/side
+    presence_threshold: 0.015    # metadata 0.038 (grey); colour stat with fresh empty ref 06.12. 10:34: empty 0.000, white brick 0.036
     device: GPU                # set from `secondlook inspect bench` results (NPU|GPU|CPU)
     precision: INT8
   - name: bottom               # optional 4th face: the underside, gripper pointed at the side camera
@@ -87,7 +88,7 @@ arm:
     max_speed: [110, 130, 140, 200, 150, 200]   # policy flow: the recorded demos move up to ~130-200 units/s (p99); cell.yaml keeps 60
     max_step: [4, 5, 5, 7, 6, 8]            # units per control tick, per joint (cell.yaml: 3,3,3,4,6,8)
     limit_margin: 2
-    tracking_error_max: 15
+    tracking_error_max: 25        # 15 tripped on wrist_roll (15.8) parking after the policy sort, 2026-12-06
     tracking_error_s: 0.5
     stage_timeout_s: 30
     first_run_speed_scale: 0.3
@@ -128,7 +129,7 @@ pick_station:                  # flow: station (docs/STATION.md)
   empty_poll_s: 1.0            # station empty: look again this often
 
 scenes:                        # scenes beyond one brick on a clear table (trial plan `scenario` column)
-  foreign_score: 0.9           # a reject scoring at/above this is reported "not a known good brick" (reason text only)
+  foreign_score: 1.5           # was 0.9: a taped defect brick scored 0.911 and went to REVIEW instead of pink (2026-12-06). Reject at/above this -> REVIEW as "not a known brick"
   until_top_empty: true        # auto cycle ends when the top view sees nothing on the table
   stop_on_failed_pick: true    # pick failed after max_regrasps: stop with "Could not pick, operator needed"
 

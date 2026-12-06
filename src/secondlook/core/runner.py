@@ -383,6 +383,10 @@ def run(cfg: CellConfig, opts: RunOptions, extra_sinks: Optional[list[Sink]] = N
                             time.sleep(cfg.pick_station.empty_poll_s)   # stays running: Stop still works
                             continue
                         if station_waiting:
+                            # the hand that puts the brick down triggers presence first: let it leave, then look
+                            time.sleep(float(getattr(cfg.pick_station, "settle_s", 2.5)))
+                            if s.cell.station_empty(0):
+                                continue
                             station_waiting = False
                             s.bus.emit("alert", op.brick, level="info", kind="station_ok",
                                        message="brick on the station")

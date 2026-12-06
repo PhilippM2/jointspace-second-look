@@ -47,9 +47,14 @@ PRESENCE_PIXEL_DELTA = 25          # grey levels: a pixel counts as changed abov
 def presence_stat(crop_bgr: np.ndarray, ref: np.ndarray, size: int = 128) -> float:
     """Fraction of pixels (0..1) that differ from the median empty-scene image by more than
     PRESENCE_PIXEL_DELTA grey levels, after a light blur against sensor noise."""
-    a = cv2.cvtColor(cv2.resize(crop_bgr, (size, size), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
-    b = cv2.cvtColor(cv2.resize(ref, (size, size), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
+    # Largest difference over the colour channels: a white or yellow brick on the light table has almost the same
+    # grey level as the table (grey stat 0.000 on the real cell, 2026-12-06) but differs in blue / shading.
+    # Never smaller than the grey difference. Needs a fresh empty reference (tape edges are strong in colour).
+    a = cv2.resize(crop_bgr, (size, size), interpolation=cv2.INTER_AREA)
+    b = cv2.resize(ref, (size, size), interpolation=cv2.INTER_AREA)
     d = np.abs(cv2.GaussianBlur(a, (5, 5), 0).astype(np.int16) - cv2.GaussianBlur(b, (5, 5), 0).astype(np.int16))
+    if d.ndim == 3:
+        d = d.max(axis=2)
     return float((d > PRESENCE_PIXEL_DELTA).mean())
 
 

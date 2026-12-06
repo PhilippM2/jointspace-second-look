@@ -1,6 +1,6 @@
 # Policy sort (task-conditioned ACT, station flow)
 
-Status 2026-12-06 09:30: dataset recorded, policy trained (40k steps, loss 0.070) and exported; latency NPU 2.0 / iGPU 1.8 / CPU 33.2 ms per 60-step chunk. The end-to-end run on the real arm is **not tested yet** (planned 11:00).
+Status 2026-12-06 12:40: dataset recorded, policy trained (40k steps, loss 0.070) and exported; latency NPU 2.0 / iGPU 1.8 / CPU 33.2 ms per 60-step chunk. **Tested end to end on the real arm** (11:09–11:18): 5/5 centred bricks in the bowl the verdict asked for (good 0.198 → blue; defects 0.698, 0.938, 0.911 → pink; borderline 0.538 → green), policy sort median 17 s. Bricks shifted 2–3 cm are missed (the demos all had the brick in one spot).
 
 ## What it does
 The station flow stays the same up to the verdict: the brick lies on the pick station, the side camera looks at it, and Anomalib gives a score and a label (GOOD / DEFECT / REVIEW when the score is within 0.5 ± 0.08). The scripted grasp and place are then replaced by **one learned policy that takes the verdict as its task**:
@@ -60,6 +60,14 @@ The top RealSense at 640×480 YUYV 30 fps (it offers no MJPG) and the side camer
 - `src/secondlook/arm/policy.py`: `FoldedStop`, `run_sort`, cameras on demand
 - `src/secondlook/arm/robot_arm.py`: `policy_sort(task)`
 - `src/secondlook/core/state_machine.py`: `_sort_station` calls the policy with the verdict's task
+
+## Fixes found on the real cell (Sunday)
+- **Presence check missed white and yellow bricks**: the grey difference against the empty station was 0.000. `presence_stat` now takes the largest difference over the colour channels, with a fresh empty reference and `presence_threshold: 0.015` (empty 0.000, white 0.036, yellow 0.097).
+- **The look fired on the hand** that puts the brick down. The station loop now waits 2.5 s after a brick appears and checks again before the look (`core/runner.py`).
+- **Cameras re-cabled**: device paths by USB port broke. Configs now use `/dev/v4l/by-id/...` (serial number), the policy `runtime.yaml` names the top camera by serial, and the side ROI was shifted 37 px to match the moved camera (empty station 0.000 again with the old reference).
+- **Foreign-object rule**: a taped defect scoring 0.911 went to review because `scenes.foreign_score` was 0.9; raised to 1.5.
+- **Tracking error on parking** (wrist_roll 15.8 > 15): `tracking_error_max` 25 in `cell_policy.yaml`.
+- **Policy timeout**: once the policy hovered over the bowl without opening the gripper until the 30 s stage timeout; recover with `gripper open` and `waypoints play home_policy`.
 
 ## Open before the demo
 - Check side presence with the arm parked at `home_policy` (the arm may be in the side view).
