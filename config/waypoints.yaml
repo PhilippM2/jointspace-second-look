@@ -6,3 +6,55 @@ poses:
     q: [6.038, -99.412, 99.265, -87.263, 95.704, 4.326]
     recorded: '2026-12-05 06:43:06'
     note: home save
+  above_pick:
+    q: [9.236, 42.689, -53.26, 89.071, 92.547, 21.56]
+    recorded: '2026-12-05 09:34:26'
+    note: teach (leader teleop)
+  pick:
+    q: [8.437, 57.395, -65.565, 89.157, 92.547, 21.56]
+    recorded: '2026-12-05 09:34:12'
+    note: teach (leader teleop)
+  inspect:
+    q: [61.375, 5.63, -19.927, 86.678, 23.0, 12.482]
+    recorded: '2026-12-05 09:50:44'
+    note: teach (leader teleop)
+  inspect_back:
+    q: [59.1, -0.4, 23.0, 12.8, -10.4, 8.4]
+    recorded: '2026-12-05 08:00:00'
+    note: inspect rolled 180 deg (hand-edited)
+  release:
+    q: [59.1, -0.4, 23.0, 12.8, 95.6, 35.0]
+    recorded: '2026-12-05 08:00:00'
+    note: inspect with claw open, to swap bricks (hand-edited)
+  grip:
+    q: [4.5, 16.1, 25.7, 19.6, 95.6, 8.4]
+    recorded: '2026-12-05 08:07:00'
+    note: pick with claw closed (hand-edited)
+  lift:
+    q: [-1.2, 31.3, -3.2, 33.6, 95.6, 8.4]
+    recorded: '2026-12-05 08:07:00'
+    note: above_pick with claw closed (hand-edited)
+  above_good:
+    q: [26.509, -2.941, 12.764, 85.542, 92.547, 21.56]
+    recorded: '2026-12-05 09:34:49'
+    note: teach (leader teleop)
+  drop_good:
+    q: [26.11, 6.975, 13.407, 75.473, 92.547, 21.56]
+    recorded: '2026-12-05 09:35:06'
+    note: teach (leader teleop)
+  above_bad:
+    q: [53.539, 28.824, -29.385, 75.904, 92.547, 21.56]
+    recorded: '2026-12-05 09:35:35'
+    note: teach (leader teleop)
+  drop_bad:
+    q: [50.74, 33.025, -30.028, 75.904, 92.547, 21.56]
+    recorded: '2026-12-05 09:35:44'
+    note: teach (leader teleop)
+  above_review:
+    q: [-8.357, -15.378, 29.477, 75.731, 92.547, 21.56]
+    recorded: '2026-12-05 09:36:01'
+    note: teach (leader teleop)
+  drop_review:
+    q: [-9.396, -1.008, 25.712, 75.645, 92.547, 21.56]
+    recorded: '2026-12-05 09:36:11'
+    note: teach (leader teleop)

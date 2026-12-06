@@ -20,11 +20,11 @@ cameras:
     controls: {}
   inspect:
     device: /dev/v4l/by-path/pci-0000:00:14.0-usb-0:1.4:1.3-video-index0
-    width: 640
-    height: 480
-    fps: 30
+    width: 1920
+    height: 1080
+    fps: 8
     pixel_format: yuyv
-    controls: {}
+    controls: {auto_exposure: 1, exposure_dynamic_framerate: 0, white_balance_automatic: 0, gain: 0, exposure_time_absolute: 148, white_balance_temperature: 4070}
 
 views:
   - name: top
@@ -40,10 +40,10 @@ views:
     when: before_pick          # flow station: the brick lies on the pick station, arm parked (pick_station.park)
     frame_source: camera:inspect
     faces: [front, side]       # look 1, then look 2 after the 90 degree turn (2x2 brick: one model, all sides)
-    roi: [160, 80, 320, 320]
+    roi: [830, 150, 950, 640]
     roi_mode: fixed              # fixed | brick: find the brick in the ROI, grey out the rest (RUNBOOK; retrain)
     model: models/side
-    device: CPU                # set from `secondlook inspect bench` results (NPU|GPU|CPU)
+    device: GPU                # set from `secondlook inspect bench` results (NPU|GPU|CPU)
     precision: INT8
   - name: bottom               # optional 4th face: the underside, gripper pointed at the side camera
     enabled: false             # to turn on: record waypoint inspect_bottom, train models/bottom
@@ -79,9 +79,9 @@ arm:
   waypoints: config/waypoints.yaml
   gripper:
     open: 60
-    closed_cmd: 0
-    on_brick: null             # measured gripper position closed on a brick (calibrate on site)
-    on_nothing: null           # measured gripper position closed on nothing
+    closed_cmd: 6
+    on_brick: 12.6             # measured gripper position closed on a brick (calibrate on site)
+    on_nothing: 6.1           # measured gripper position closed on nothing
   safety:
     max_speed: [60, 60, 60, 80, 120, 150]   # units per second, per joint
     max_step: [3, 3, 3, 4, 6, 8]            # units per control tick, per joint

@@ -1,0 +1,12 @@
+Clean GOOD bricks still missing in side-view training (data_v3, train = G1-G4: white 2x2, yellow 2x2, lime 2x2, white 2x4)
+Derived from val/test bricks: G5 red 2x2, G6 white curved, D1 salmon 2x2, D2 red 2x2, D3 lime 2x2, D4 pink 2x6, D5 blue 2x2, D6 beige curved.
+
+Needed (completely clean, no pen marks; not D1-D6/G5/G6 themselves; a similar colour is better than nothing):
+  1. red 2x2
+  2. salmon / light-red 2x2
+  3. pink long brick 2x6 or 2x4 (lay flat if cut off)
+  4. blue 2x2
+  5. beige / cream curved brick
+  6. white curved brick
+  + any other colour/shape that will be used in the demo
+Each: 4 sides (front, back, jawL, jawR) x 6 images.  Run: bash work/capture_v3_extra.sh
