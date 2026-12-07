@@ -17,7 +17,7 @@ I (Philipp Markus, [@PhilippM2](https://github.com/PhilippM2)) led the team and 
 - **Policy:** task-conditioned ACT that turns the verdict into the target bowl, trained on the laptop's iGPU and deployed on the NPU ([docs/POLICY_SORT.md](docs/POLICY_SORT.md)).
 - **Integration and benchmarks:** the closed loop on the real SO-101 cell, latency, power and thermal measurements per device, the live dashboard, the pitch deck ([docs/SecondLook_JointSpace.pdf](docs/SecondLook_JointSpace.pdf)).
 
-Team Joint Space: Philipp Markus, Aryan Kumar Singh, Youness.
+Team Joint Space: Philipp Markus, Aryan Kumar Singh, Youness El Mourid, Saurabh Kumar.
 
 ## Final event setup (Sunday 6 Dec)
 
