@@ -14,10 +14,12 @@ I (Philipp Markus, [@PhilippM2](https://github.com/PhilippM2)) led the team and 
 
 - **Spec and architecture:** wrote the build spec ([BUILD_SPEC.md](BUILD_SPEC.md)) and made the design decisions ([docs/DECISIONS.md](docs/DECISIONS.md)). The code was built spec-driven with an AI coding agent, milestone by milestone, each one gated by tests.
 - **Defect detection:** data capture, Anomalib 2.7 PatchCore training, OpenVINO INT8 export and calibration on the iGPU ([docs/DETECTION_ITERATIONS.md](docs/DETECTION_ITERATIONS.md)).
-- **Policy:** task-conditioned ACT that turns the verdict into the target bowl, trained on the laptop's iGPU and deployed on the NPU ([docs/POLICY_SORT.md](docs/POLICY_SORT.md)).
+- **Policy:** recorded the 76 teleoperation demos and trained the task-conditioned ACT policy in Intel Physical AI Studio; it turns the verdict into the target bowl, trained on the laptop's iGPU and deployed on the NPU ([docs/POLICY_SORT.md](docs/POLICY_SORT.md)).
 - **Integration and benchmarks:** the closed loop on the real SO-101 cell, latency, power and thermal measurements per device, the live dashboard, the pitch deck ([docs/SecondLook_JointSpace.pdf](docs/SecondLook_JointSpace.pdf)).
 
 Team Joint Space: Philipp Markus, Aryan Kumar Singh, Youness El Mourid, Saurabh Kumar.
+
+- Youness El Mourid – SO-101 hardware assembly and wiring of the leader and follower arms for the Intel Physical AI Studio workflow. GitHub: https://github.com/Y00NSS
 
 ## Final event setup (Sunday 6 Dec)
 
